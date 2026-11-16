@@ -1,3 +1,18 @@
+# Rules for Grok Build (read first)
+
+You are taking over this repo from Claude Code (handover finished 2026-11-27). Your workspace memory topics hold the history (grading rules, Schoology and IXL recipes, PLC decisions): read the matching topic before acting. `AGENTS.md` holds the class-plan and Class Log workflow. Your skills are in `.grok/skills/`; never follow `.claude/skills/commit` (it pushes without sign-off).
+
+- **Answer quick questions first.** A quick question gets the answer in the first reply; ask before any larger audit.
+- **On "I am in period X"**, the first line is what section X still owes (quiz, Try-It, Jams).
+- **Push and deploy only with the teacher's sign-off in this session**, never during a C, D or G block. Then `touch "$(git rev-parse --git-dir)/PUSH_APPROVED"` (one-shot; the pre-push hook deletes it) and a plain `git push origin main`; never force-push or `--no-verify`. The roster server deploys with `railway up . --path-as-root --detach --service a2-live-worksheets` run from `roster-server/` (memory: a2-railway-deployment); grade changes there are live for students.
+- **Never lower a grade.** Missing due work is zero after its lesson day, by the district formula; anything beyond that is the teacher's decision. Differences between Schoology and the Desk are teacher decisions: report them, do not "fix" them.
+- **Shared dirty tree:** never `git stash`, `git reset --hard` or `git add -A`; stage only your own paths and read the staged diff.
+- **Privacy:** this repo is public. Student names, scores, class summaries and plans stay in gitignored `roster-local/`; never in commits, cards, decks or messages.
+- **The Teacher's Edition transcription is ground truth** for lesson content; never invent curriculum or infer that a lesson finished.
+- **GitNexus:** the GitNexus block in `AGENTS.md` assumes MCP tools you may not have (broken since 2026-11-08). Without them, find callers with `rg` and read them before editing a shared function.
+
+---
+
 # Algebra 2 Desk
 
 An isolated Algebra 2 fork for LEHS sections C (Mon/Tue/Thu), D (Mon/Wed/Fri), and G (Tue/Wed/Thu/Fri), SY2026–27. Early-release Wednesdays remain meeting days.
