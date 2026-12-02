@@ -13,9 +13,11 @@ import {
   computeSyncPlan,
   createEmptyLedger,
   crossCheckSnapshot,
+  loadIxlSkillCatalog,
   loadLedger,
   normalizeSection,
   quarterForDate,
+  resolveIxlSkill,
   saveLedger,
   setCellScore,
   todayNY,
@@ -50,7 +52,12 @@ describe('a2-gradebook-store', () => {
     expect(() => normalizeSection('PeriodZ')).toThrow();
   });
 
-  it('builds self-serve make-up descriptions for all 5 kinds', () => {
+  it('builds self-serve make-up descriptions with clickable IXL links for all 5 kinds', () => {
+    const catalog = loadIxlSkillCatalog();
+    expect(resolveIxlSkill('S9G', catalog).url).toBe('https://www.ixl.com/math/algebra-2/graph-a-quadratic-function');
+    expect(resolveIxlSkill('L8C', catalog).url).toBe('https://www.ixl.com/math/algebra-2/characteristics-of-quadratic-functions-equations');
+    expect(resolveIxlSkill('ED9', catalog).url).toBe('https://www.ixl.com/math/algebra-2/write-a-quadratic-function-from-three-points');
+
     const engDesc = buildColumnDescription({
       kind: 'ixl_engagement',
       ixlCodes: ['KQL'],
@@ -58,6 +65,18 @@ describe('a2-gradebook-store', () => {
     });
     expect(engDesc).toContain('SmartScore 60');
     expect(engDesc).toContain('100/100');
+    expect(engDesc).toContain('<a href="https://www.ixl.com/math/algebra-2/transformations-of-quadratic-functions"');
+
+    const led = upsertColumn(createEmptyLedger(), {
+      section: 'G',
+      columnKey: 'IXL:2026-12-02:L8C',
+      title: 'IXL Group Jam L8C',
+      kind: 'ixl_engagement',
+      dueDate: '2026-12-02',
+      ixlCodes: ['L8C'],
+    });
+    expect(led.column.ixlUrls.L8C).toBe('https://www.ixl.com/math/algebra-2/characteristics-of-quadratic-functions-equations');
+    expect(led.column.description).toContain('https://www.ixl.com/math/algebra-2/characteristics-of-quadratic-functions-equations');
 
     expect(buildColumnDescription({
       kind: 'ixl_assignment',

@@ -142,6 +142,10 @@ describe('a2-ixl-digest', () => {
     expect(committed.ledger.cells['C/IXL:2026-12-02:78A/sbrooks_s4']).toMatchObject({ score: 100, missing: false });
     expect(committed.ledger.cells['C/IXL:2026-12-02:78A/jpatel_s1']).toMatchObject({ score: 100, missing: false });
     expect(committed.counts.blockedLower).toBe(1);
+    const col = committed.ledger.columns['C/IXL:2026-12-02:78A'];
+    expect(col.title).toContain('78A');
+    expect(col.ixlUrls['78A']).toContain('https://www.ixl.com/');
+    expect(col.description).toContain('<a href="https://www.ixl.com/');
   });
 
   it('scores live Group Jams as 100 + 1 per correct and marks non-starters Missing', () => {

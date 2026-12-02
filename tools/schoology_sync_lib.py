@@ -3,8 +3,12 @@
 No I/O, no CDP, stdlib only.
 """
 
+import html
+import json
+import os
 import re
 from datetime import date
+from urllib.parse import quote
 
 KIND_TO_CATEGORY = {
     'lesson_check': 'Assessments',
@@ -44,6 +48,71 @@ def ledger_assignment_points(kind: str) -> int:
     return A2_LEDGER_KIND_POINTS[kind]
 
 
+_DEFAULT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def load_ixl_skill_catalog(repo_root: str | None = None) -> dict:
+    """Load merged IXL Algebra 2 shortcut catalog {code: {code, name, url, directoryId}}."""
+    root = repo_root or _DEFAULT_ROOT
+    catalog = {}
+
+    map_path = os.path.join(root, 'data', 'ixl-algebra2-skills.json')
+    if os.path.exists(map_path):
+        with open(map_path, 'r', encoding='utf-8') as f:
+            doc = json.load(f)
+        for s in doc.get('skills') or []:
+            code = str(s.get('code') or '').strip().upper()
+            if not code:
+                continue
+            catalog[code] = {
+                'code': code,
+                'name': s.get('skill'),
+                'directoryId': s.get('directoryId'),
+                'url': s.get('url') or s.get('search') or f'https://www.ixl.com/search?q={quote(code)}',
+            }
+
+    lesson_path = os.path.join(root, 'content', 'a2', 'lesson-skills.json')
+    if os.path.exists(lesson_path):
+        with open(lesson_path, 'r', encoding='utf-8') as f:
+            doc = json.load(f)
+        lessons = doc.get('lessons') if isinstance(doc.get('lessons'), dict) else doc
+        for entries in (lessons or {}).values():
+            if not isinstance(entries, list):
+                continue
+            for e in entries:
+                code = str(e.get('code') or '').strip().upper()
+                if not code:
+                    continue
+                cur = catalog.get(code, {'code': code, 'name': None, 'directoryId': None, 'url': None})
+                catalog[code] = {
+                    'code': code,
+                    'name': e.get('name') or cur.get('name'),
+                    'directoryId': e.get('directoryId') or cur.get('directoryId'),
+                    'url': e.get('url') or cur.get('url') or f'https://www.ixl.com/search?q={quote(code)}',
+                }
+    return catalog
+
+
+def _format_ixl_html_links(ixl_codes=None, ixl_names=None, ixl_urls=None, catalog=None) -> str:
+    codes = [str(c).strip().upper() for c in (ixl_codes or []) if str(c).strip()]
+    if not codes:
+        return ''
+    names = ixl_names or {}
+    urls = ixl_urls or {}
+    cat = catalog if catalog is not None else load_ixl_skill_catalog()
+    links = []
+    for code in codes:
+        entry = cat.get(code, {})
+        name = names.get(code) or entry.get('name') or ''
+        url = urls.get(code) or entry.get('url') or f'https://www.ixl.com/search?q={quote(code)}'
+        label = f'IXL {code} - {name}' if name else f'IXL {code}'
+        links.append(
+            f'<a href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">'
+            f'{html.escape(label)}</a>'
+        )
+    return ', '.join(links)
+
+
 def assignment_description(
     kind: str,
     *,
@@ -52,51 +121,55 @@ def assignment_description(
     try_it=None,
     ixl_codes=None,
     ixl_names=None,
+    ixl_urls=None,
+    catalog=None,
 ) -> str:
-    """Build deterministic self-serve make-up instructions for Schoology descriptions."""
-    codes = [str(c).strip() for c in (ixl_codes or []) if str(c).strip()]
-    names = ixl_names or {}
-    ixl_summary = ', '.join(f'{c} ({names[c]})' if names.get(c) else c for c in codes)
+    """Build deterministic self-serve make-up instructions (with clickable IXL links) for Schoology."""
+    codes = [str(c).strip().upper() for c in (ixl_codes or []) if str(c).strip()]
+    ixl_html = _format_ixl_html_links(codes, ixl_names, ixl_urls, catalog)
+    code_hint = f' (or search code {", ".join(codes)} on IXL Algebra 2)' if codes else ''
 
     if kind == 'ixl_engagement':
-        skill_label = ixl_summary or title or 'assigned IXL skill'
+        skill_label = ixl_html or html.escape(title or 'assigned IXL skill')
         return (
-            f'Daily IXL Engagement: {skill_label}. '
-            'Absent or marked Missing? Reach SmartScore 60 on this IXL skill and send a '
-            'screenshot via Schoology message so I can verify on IXL and update your grade to 100/100.'
+            f'<p><strong>Daily IXL Engagement:</strong> {skill_label}</p>'
+            f'<p>Absent or marked <strong>Missing (0)</strong>? Open the link above{code_hint}, '
+            'reach <strong>SmartScore 60</strong>, and send a screenshot via Schoology message. '
+            'Once verified on IXL, your Missing (0) becomes <strong>100/100</strong>.</p>'
         )
     if kind == 'ixl_assignment':
-        skill_label = ixl_summary or title or 'assigned IXL skill'
+        skill_label = ixl_html or html.escape(title or 'assigned IXL skill')
         return (
-            f'IXL Assignment: {skill_label}. '
-            'Reach SmartScore 70 on this IXL skill for full credit (10/10), and send a '
-            'screenshot via Schoology message if completed late for verification.'
+            f'<p><strong>IXL Assignment:</strong> {skill_label}</p>'
+            '<p>Reach <strong>SmartScore 70</strong> on this IXL skill for full credit '
+            '(<strong>10/10</strong>), and send a screenshot via Schoology message if completed late for verification.</p>'
         )
     if kind == 'try_it':
         lesson_part = f'Lesson {lesson}' if lesson else 'this lesson'
         try_it_part = f'Try It {try_it}' if try_it is not None else (title or 'this Try It')
+        review_part = f' Extra practice: {ixl_html}.' if ixl_html else ''
         return (
-            f'{lesson_part} - {try_it_part}. Graded on accuracy and depth of work (10 pts). '
-            'Missing or want a higher grade? Complete or revise this Try It with full work '
-            'in your packet and turn it in anytime.'
+            f'<p>{html.escape(lesson_part)} - {html.escape(try_it_part)}. Graded on accuracy and depth of work (10 pts).</p>'
+            '<p>Missing or want a higher grade? Complete or revise this Try It with full work '
+            f'in your packet and turn it in anytime.{review_part}</p>'
         )
     if kind == 'quiz':
         lesson_part = f'Lesson {lesson} Quiz' if lesson else (title or 'Lesson Quiz')
-        makeup_part = f'Make-up IXL skill(s): {ixl_summary}. ' if ixl_summary else ''
+        makeup_part = f'Make-up IXL skill(s): {ixl_html}. ' if ixl_html else ''
         return (
-            f'{lesson_part} (20 pts). {makeup_part}'
+            f'<p><strong>{html.escape(lesson_part)} (20 pts).</strong> {makeup_part}'
             'To make up or replace your quiz score, complete the assigned IXL make-up skill(s) '
             'and send a screenshot via Schoology message for verification '
-            '(full replacement, never lowers your grade).'
+            '(full replacement, never lowers your grade).</p>'
         )
     if kind == 'topic_assessment':
         test_label = title or 'Unit Assessment'
-        makeup_part = f'Make-up IXL skill set: {ixl_summary}. ' if ixl_summary else ''
+        makeup_part = f'Make-up IXL skill set: {ixl_html}. ' if ixl_html else ''
         return (
-            f'{test_label} (100 pts). {makeup_part}'
+            f'<p><strong>{html.escape(test_label)} (100 pts).</strong> {makeup_part}'
             'To make up or replace your assessment score, complete the assigned unit IXL '
             'recovery set and send a screenshot via Schoology message for verification '
-            '(full replacement, never lowers your grade).'
+            '(full replacement, never lowers your grade).</p>'
         )
     return title or ''
 

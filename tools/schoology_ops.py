@@ -1074,3 +1074,43 @@ def discover_dom_selectors(cdp: EdgeCDP, course_id: str) -> dict:
     ) or {}
     return {"courseId": str(course_id), "addForm": add_probe, "gradebook": gb_probe}
 
+
+def edit_assignment_url(nid: str) -> str:
+    """Return the Edit Assignment form URL for an existing assignment node id."""
+    return f"{SCHOOLOGY_BASE}/assignment/{nid}/edit"
+
+
+def update_assignment_description(cdp: EdgeCDP, nid: str, description: str) -> dict:
+    """Backfill/update the description box on an existing Schoology assignment without altering grades."""
+    if not nid:
+        return {"ok": False, "error": "assignment nid is required"}
+    cdp.attach_url(edit_assignment_url(str(nid)), wait_ms=3000)
+    form_present = cdp.eval_js("!!document.querySelector('form#s-grade-item-add-form, textarea[name=\"description\"]')")
+    if not form_present:
+        return {"ok": False, "error": f"Edit form or description field not found for assignment {nid}"}
+
+    cdp.eval_js(
+        "(function(){"
+        "  var el = document.querySelector('textarea[name=\"description\"]');"
+        "  if (el) {"
+        f"    el.value = {json.dumps(description)};"
+        "    el.dispatchEvent(new Event('input', {bubbles:true}));"
+        "    el.dispatchEvent(new Event('change', {bubbles:true}));"
+        "  }"
+        "  if (window.tinyMCE && typeof window.tinyMCE.get === 'function') {"
+        "    var ed = window.tinyMCE.get('edit-description');"
+        f"    if (ed) {{ ed.setContent({json.dumps(description)}); if (ed.save) ed.save(); }}"
+        "    if (window.tinyMCE.triggerSave) window.tinyMCE.triggerSave();"
+        "  }"
+        "})()"
+    )
+    time.sleep(0.3)
+    clicked = cdp.eval_js(
+        "(function(){var el=document.querySelector('input#edit-submit');"
+        "if(!el)return false;el.click();return true;})()"
+    )
+    if not clicked:
+        return {"ok": False, "error": "Submit button not found on edit form"}
+    time.sleep(1.5)
+    return {"ok": True, "assignment_id": str(nid), "error": None}
+

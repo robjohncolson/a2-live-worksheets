@@ -78,19 +78,25 @@ def plan_ledger_push(
 
     create_columns = []
     reuse_columns = {}
+    col_by_key = {c["columnKey"]: c for c in columns}
+    catalog = lib.load_ixl_skill_catalog()
+    planned_desc = {}
     for col in columns:
         ck = col["columnKey"]
         existing_id = col.get("schoologyAssignmentId") or live_by_title.get(col.get("title"))
+        desc = col.get("description") or lib.assignment_description(
+            col.get("kind", "try_it"),
+            title=col.get("title", ""),
+            lesson=col.get("lesson") or "",
+            try_it=col.get("tryIt"),
+            ixl_codes=col.get("ixlCodes"),
+            ixl_urls=col.get("ixlUrls"),
+            catalog=catalog,
+        )
+        planned_desc[ck] = desc
         if existing_id:
             reuse_columns[ck] = str(existing_id)
         else:
-            desc = col.get("description") or lib.assignment_description(
-                col.get("kind", "try_it"),
-                title=col.get("title", ""),
-                lesson=col.get("lesson") or "",
-                try_it=col.get("tryIt"),
-                ixl_codes=col.get("ixlCodes"),
-            )
             create_columns.append({
                 "columnKey": ck,
                 "title": col.get("title") or ck,
@@ -152,6 +158,25 @@ def plan_ledger_push(
             "clearMissingFirst": bool(prev_missing) and not target_missing,
         })
 
+    # "No Naked Missing" check: any IXL column receiving Missing (0) actions
+    # must carry an IXL code and a clickable https://www.ixl.com/ link in its description.
+    missing_cols = {a["columnKey"] for a in cell_actions if a["targetMissing"]}
+    missing_link_warnings = []
+    for ck in sorted(missing_cols):
+        col = col_by_key.get(ck) or {}
+        if col.get("kind") not in ("ixl_engagement", "ixl_assignment"):
+            continue
+        has_codes = bool(col.get("ixlCodes"))
+        desc_str = str(planned_desc.get(ck) or col.get("description") or "")
+        has_url = "https://www.ixl.com/" in desc_str
+        if not has_codes or not has_url:
+            missing_link_warnings.append({
+                "columnKey": ck,
+                "title": col.get("title") or ck,
+                "hasIxlCodes": has_codes,
+                "hasIxlUrl": has_url,
+            })
+
     return {
         "section": sec,
         "courseId": SECTION_TO_COURSE_ID[sec],
@@ -160,6 +185,7 @@ def plan_ledger_push(
         "cellActions": cell_actions,
         "skippedCount": len(skipped),
         "blockedLower": blocked_lower,
+        "missingLinkWarnings": missing_link_warnings,
     }
 
 
@@ -284,6 +310,7 @@ def main(argv=None) -> int:
                 "cellActions": len(plan["cellActions"]),
                 "skippedCount": plan["skippedCount"],
                 "blockedLowerCount": len(plan["blockedLower"]),
+                "missingLinkWarningsCount": len(plan["missingLinkWarnings"]),
             }
         print(json.dumps({"mode": "dry-run", "sections": summary}, indent=2))
         return 0

@@ -335,9 +335,14 @@ class TestA2LedgerHelpers(unittest.TestCase):
         self.assertEqual(lib.ledger_assignment_category("topic_assessment"), "Assessments")
         self.assertEqual(lib.ledger_assignment_points("topic_assessment"), 100)
 
-    def test_assignment_description_embeds_makeup_rules(self):
-        self.assertIn("SmartScore 60", lib.assignment_description("ixl_engagement", ixl_codes=["KQL"]))
-        self.assertIn("100/100", lib.assignment_description("ixl_engagement", ixl_codes=["KQL"]))
+    def test_assignment_description_embeds_makeup_rules_and_links(self):
+        cat = lib.load_ixl_skill_catalog()
+        self.assertEqual(cat["L8C"]["url"], "https://www.ixl.com/math/algebra-2/characteristics-of-quadratic-functions-equations")
+        self.assertEqual(cat["S9G"]["url"], "https://www.ixl.com/math/algebra-2/graph-a-quadratic-function")
+        eng = lib.assignment_description("ixl_engagement", ixl_codes=["KQL"])
+        self.assertIn("SmartScore 60", eng)
+        self.assertIn("100/100", eng)
+        self.assertIn('<a href="https://www.ixl.com/math/algebra-2/transformations-of-quadratic-functions"', eng)
         self.assertIn("SmartScore 70", lib.assignment_description("ixl_assignment", ixl_codes=["URV"]))
         self.assertIn("Try It 5", lib.assignment_description("try_it", lesson="2-1", try_it=5))
         self.assertIn("full replacement", lib.assignment_description("quiz", lesson="2-1", ixl_codes=["KQL"]))

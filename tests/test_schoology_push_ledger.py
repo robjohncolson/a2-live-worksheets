@@ -126,6 +126,14 @@ class TestPlanLedgerPush(unittest.TestCase):
         self.assertEqual(actions[("TI:2-1:5", "u_s2")]["targetScore"], 6.0)
         self.assertNotIn(("TI:2-1:5", "u_s3"), actions)
 
+    def test_flags_naked_missing_ixl_columns(self):
+        ledger = _sample_ledger()
+        ledger["columns"]["C/IXL:2026-12-02:KQL"]["ixlCodes"] = []
+        ledger["columns"]["C/IXL:2026-12-02:KQL"]["description"] = "No link here"
+        plan = push.plan_ledger_push(ledger, "C")
+        self.assertEqual(len(plan["missingLinkWarnings"]), 1)
+        self.assertEqual(plan["missingLinkWarnings"][0]["columnKey"], "IXL:2026-12-02:KQL")
+
     def test_dry_run_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "ledger.json")

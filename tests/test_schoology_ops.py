@@ -418,6 +418,14 @@ class TestPhase4DescriptionsAndMissing(unittest.TestCase):
             r3 = ops.set_cell_missing(fake, "9001", 0, missing=False)
             self.assertEqual(r3, {"ok": True, "missing": False, "changed": True, "error": None})
 
+    def test_update_assignment_description_backfills_existing_column(self):
+        fake = _MissingFakeCDP()
+        with mock.patch.object(ops.time, "sleep"):
+            res = ops.update_assignment_description(fake, "88001", "<p>Linked IXL</p>")
+        self.assertEqual(res, {"ok": True, "assignment_id": "88001", "error": None})
+        self.assertTrue(fake.urls[0].endswith("/assignment/88001/edit"))
+        self.assertTrue(fake.tinymce_called)
+
 
 if __name__ == "__main__":
     unittest.main()

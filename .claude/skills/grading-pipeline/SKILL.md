@@ -24,6 +24,7 @@ Reference specs: `PLAN.md` (schemas & phases — **Phases 0–6 complete**), `do
 | **Assessments** (50%, min 4) | **Lesson Quiz** (`quiz`) / **Unit Assessment** (`topic_assessment`) | **20 / 100** | Quiz / unit test date. | Mapped IXL skill(s) + screenshot -> verified on IXL -> **full replacement** up to 100%. |
 
 - **Sections & Meeting Days:** `C` (`8537065947`, Mon/Tue/Thu `[1,2,4]`), `D` (`8537065922`, Mon/Wed/Fri `[1,3,5]`), `G` (`8537065934`, Tue/Wed/Thu/Fri `[2,3,4,5]`).
+- **"No Naked Missing" Rule:** Every Engagement or Promoted IXL column (whether created by scripts or Grok Bot) MUST include the 3-letter IXL code in its title AND a direct clickable `<a href="https://www.ixl.com/...">` link + SmartScore make-up steps in its Schoology description (and in every nudge message). Never assign Missing (0) on an unlinked Group Jam column.
 - **Book of Record:** **Schoology** is primary; `roster-local/gradebook/ledger.json` is the local backup, evidence store, and rehydration source.
 - **Timezone:** Always evaluate dates in `America/New_York`.
 
