@@ -273,8 +273,8 @@
       <div class="grid-3">
         <div class="pill-box">
           <span class="badge b-blue">Engagement · 10% (min 10/qtr)</span>
-          <strong>Daily IXL (10 pts)</strong>
-          Due same class day. Unsatisfactory or absent &rarr; <strong>Missing immediately (0)</strong>. Homework make-up: <strong>SmartScore &ge; 60 &rarr; 10/10</strong> after IXL verification.
+          <strong>Daily IXL (100 pts)</strong>
+          Due same class day. Live Group Jam = <code>100 + 1/correct</code>. Unsatisfactory or absent &rarr; <strong>Missing immediately (0)</strong>. Homework make-up: <strong>SmartScore &ge; 60 &rarr; 100/100</strong> after IXL verification.
         </div>
         <div class="pill-box">
           <span class="badge b-green">Assignments · 40% (min 10/qtr)</span>
@@ -309,13 +309,18 @@
       <h2>1. Daily IXL Engagement &amp; Extensive Digest</h2>
       <p>Paste any IXL table, CSV/TSV export, or analytics JSON into a file (or straight to an agent in chat). The digest engine matches your section roster via <code>names-match.js</code> + <code>roster-local/ixl-aliases.json</code>, never guesses ambiguous names, and outputs:</p>
       <ul>
-        <li><strong>Grading actions:</strong> <code>PASS</code> (10/10), <code>MAKEUP_CLEARED</code> (Missing &rarr; 10/10), <code>MISSING</code> (0 + Missing flag), and <code>NEAR_CUTOFF</code> (50–59).</li>
+        <li><strong>Grading actions:</strong> <code>PASS</code> (100/100 Engagement, or <code>100+correct</code> in <code>group-jam</code>), <code>MAKEUP_CLEARED</code> (Missing &rarr; 100/100), <code>MISSING</code> (0 + Missing flag), and <code>NEAR_CUTOFF</code> (50–59).</li>
         <li><strong>Promotion Watch:</strong> Flags when class median &lt; 55 or &gt;40% are below 60 (recommends promoting to <code>Assignments</code> at SmartScore 70—never promotes without your explicit say-so).</li>
         <li><strong>Diagnostics &amp; Test Impact:</strong> Score buckets, rollback/quick-quit flags, private small-group pull lists, cross-referenced Savvas Topic Assessment items at risk, and a <strong>zero-name summary snippet</strong> safe for Class Log plans.</li>
       </ul>
 
       <div class="cmd-wrap">
-        <div class="cmd-head"><span>PowerShell · Run IXL Digest &amp; Commit to Local Ledger</span><button class="copy-btn" type="button">Copy</button></div>
+        <div class="cmd-head"><span>PowerShell · Run Live Group Jam Digest (100 + 1/correct, non-starters Missing)</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="node scripts/ixl-digest.mjs --input roster-local/ixl/{DATE}-{SECTION}-{CODE}.csv --code {CODE} --section {SECTION} --date {DATE} --mode group-jam --commit"></code></pre>
+      </div>
+
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Run Skill Practice Digest (SmartScore 60 &rarr; 100/100)</span><button class="copy-btn" type="button">Copy</button></div>
         <pre><code data-tpl="node scripts/ixl-digest.mjs --input roster-local/ixl/{DATE}-{SECTION}-{CODE}.csv --code {CODE} --section {SECTION} --date {DATE} --commit"></code></pre>
       </div>
 
@@ -404,8 +409,11 @@ Rules: Transcribe `rawName` verbatim (null + flag "illegible-name" if missing/un
         <pre><code data-tpl="python tools/schoology_push_ledger.py --section {SECTION} --apply"></code></pre>
       </div>
       <div class="cmd-wrap">
-        <div class="cmd-head"><span>PowerShell · Backup Snapshot or Full Schoology Rehydration</span><button class="copy-btn" type="button">Copy</button></div>
-        <pre><code data-tpl="python tools/schoology_push_ledger.py --section {SECTION} --snapshot roster-local/gradebook/snapshot-{SECTION}-{DATE}.json&#10;python tools/schoology_push_ledger.py --section {SECTION} --rehydrate --dry-run"></code></pre>
+        <div class="cmd-head"><span>PowerShell · Backup Snapshot, Dual-Entry Cross-Check (Grok Bot &harr; Scripts), or Rehydrate</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="python tools/schoology_push_ledger.py --section {SECTION} --snapshot roster-local/gradebook/snapshot-{SECTION}-{DATE}.json&#10;node scripts/a2-gradebook.mjs cross-check --section {SECTION} --snapshot roster-local/gradebook/snapshot-{SECTION}-{DATE}.json --out roster-local/gradebook/crosscheck-{SECTION}-{DATE}.json --absorb&#10;python tools/schoology_push_ledger.py --section {SECTION} --rehydrate --dry-run"></code></pre>
+      </div>
+      <div class="callout safe">
+        <strong>Dual-Entry Cross-Check:</strong> When Grok Bot enters grades visually in Schoology, snapshotting + running <code>cross-check</code> compares every cell and column scale against <code>ledger.json</code>, flags any <code>mismatches</code> or <code>scaleDrift</code> (10 vs. 100), and with <code>--absorb</code> safely pulls non-conflicting Grok Bot entries into your local backup ledger without ever overwriting conflicts.
       </div>
     </section>
 

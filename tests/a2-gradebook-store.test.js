@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -7,10 +7,12 @@ import {
   KIND_RULES,
   SCHEMA_VERSION,
   SECTIONS,
+  absorbSnapshotIntoLedger,
   auditQuarterMinimums,
   buildColumnDescription,
   computeSyncPlan,
   createEmptyLedger,
+  crossCheckSnapshot,
   loadLedger,
   normalizeSection,
   quarterForDate,
@@ -28,7 +30,10 @@ describe('a2-gradebook-store', () => {
     expect(SECTIONS.G.meetingDays).toEqual([2, 3, 4, 5]);
     expect(CATEGORY_MINIMUMS).toEqual({ Assessments: 4, Assignments: 10, Engagement: 10 });
     expect(KIND_RULES.try_it.maxPoints).toBe(10);
+    expect(KIND_RULES.ixl_engagement.maxPoints).toBe(100);
+    expect(KIND_RULES.ixl_engagement.allowExtraCredit).toBe(true);
     expect(KIND_RULES.ixl_engagement.smartScoreCutoff).toBe(60);
+    expect(KIND_RULES.ixl_assignment.maxPoints).toBe(10);
     expect(KIND_RULES.ixl_assignment.smartScoreCutoff).toBe(70);
     expect(KIND_RULES.quiz.maxPoints).toBe(20);
     expect(KIND_RULES.topic_assessment.maxPoints).toBe(100);
@@ -46,11 +51,13 @@ describe('a2-gradebook-store', () => {
   });
 
   it('builds self-serve make-up descriptions for all 5 kinds', () => {
-    expect(buildColumnDescription({
+    const engDesc = buildColumnDescription({
       kind: 'ixl_engagement',
       ixlCodes: ['KQL'],
       ixlSkillNames: { KQL: 'Transformations of quadratic functions' },
-    })).toContain('SmartScore 60');
+    });
+    expect(engDesc).toContain('SmartScore 60');
+    expect(engDesc).toContain('100/100');
 
     expect(buildColumnDescription({
       kind: 'ixl_assignment',
@@ -194,10 +201,57 @@ describe('a2-gradebook-store', () => {
     expect(plan.cellsToPush[0]).toMatchObject({ columnKey: 'TI:2-1:5', score: 10, missing: false });
   });
 
+  it('allows 100 + correct extra credit on Engagement IXL and cross-checks Grok Bot snapshots', () => {
+    let ledger = createEmptyLedger();
+    ledger = upsertColumn(ledger, {
+      section: 'C',
+      columnKey: 'IXL:2026-12-02:L8C',
+      title: '2026-12-02 IXL L8C',
+      kind: 'ixl_engagement',
+      dueDate: '2026-12-02',
+      ixlCodes: ['L8C'],
+    }).ledger;
+    // Live Group Jam 104/100 should NOT be capped down to 100
+    ledger = setCellScore(ledger, {
+      section: 'C',
+      columnKey: 'IXL:2026-12-02:L8C',
+      username: 'u1',
+      score: 104,
+      missing: false,
+      source: 'ixl-digest',
+    }).ledger;
+    expect(ledger.cells['C/IXL:2026-12-02:L8C/u1'].score).toBe(104);
+
+    // Mismatch on u1, onlyInSchoology on u2, scaleDrift if points != 100
+    const snap = {
+      C: {
+        students: [{ studentId: '901' }, { studentId: '902' }],
+        columns: [{ columnKey: '77701', title: '2026-12-02 IXL L8C', points: 10, category: 'Engagement' }],
+        cells: {
+          '901/77701': { score: 103, missing: false },
+          '902/77701': { score: 0, missing: true },
+        },
+      },
+    };
+    const report = crossCheckSnapshot(ledger, snap, { section: 'C', uidMap: { u1: '901', u2: '902' } });
+    expect(report.ok).toBe(false);
+    expect(report.scaleDrift).toHaveLength(1);
+    expect(report.mismatches).toHaveLength(1);
+    expect(report.onlyInSchoology.cells).toHaveLength(1);
+
+    // Absorb imports u2 (non-conflicting) without overwriting u1's conflict
+    const absorbed = absorbSnapshotIntoLedger(ledger, snap, { section: 'C', uidMap: { u1: '901', u2: '902' } });
+    expect(absorbed.counts.cellsImported).toBe(1);
+    expect(absorbed.ledger.cells['C/IXL:2026-12-02:L8C/u2']).toMatchObject({ score: 0, missing: true, syncedMissing: true });
+    expect(absorbed.ledger.cells['C/IXL:2026-12-02:L8C/u1'].score).toBe(104);
+  });
+
   it('runs CLI end-to-end in a temp directory without touching roster-local', () => {
     const dir = mkdtempSync(join(tmpdir(), 'a2-gb-'));
     try {
       const ledgerPath = join(dir, 'ledger.json');
+      const snapPath = join(dir, 'snap.json');
+      const diffPath = join(dir, 'diff.json');
       runCli(['init', '--ledger', ledgerPath]);
       runCli([
         'upsert-column', '--ledger', ledgerPath,
@@ -207,17 +261,32 @@ describe('a2-gradebook-store', () => {
       runCli([
         'set-score', '--ledger', ledgerPath,
         '--section', 'G', '--key', 'IXL:2026-12-02:KQL',
-        '--user', 'sample_03', '--score', '10', '--evidence-ref', 'ixl-digest.json',
+        '--user', 'sample_03', '--score', '104', '--evidence-ref', 'ixl-digest.json',
       ]);
       const loaded = loadLedger(ledgerPath);
       expect(loaded.schemaVersion).toBe(SCHEMA_VERSION);
       expect(loaded.columns['G/IXL:2026-12-02:KQL'].category).toBe('Engagement');
-      expect(loaded.cells['G/IXL:2026-12-02:KQL/sample_03'].score).toBe(10);
+      expect(loaded.columns['G/IXL:2026-12-02:KQL'].maxPoints).toBe(100);
+      expect(loaded.cells['G/IXL:2026-12-02:KQL/sample_03'].score).toBe(104);
 
       saveLedger(loaded, ledgerPath);
       const plan = runCli(['export-plan', '--ledger', ledgerPath, '--section', 'G']);
       expect(plan.columnsToCreate).toHaveLength(1);
       expect(plan.cellsToPush).toHaveLength(1);
+
+      writeFileSync(snapPath, JSON.stringify({
+        G: {
+          students: [{ studentId: 'sample_03' }, { studentId: 'sample_04' }],
+          columns: [{ columnKey: '8801', title: '2-1 IXL KQL', points: 100, category: 'Engagement' }],
+          cells: {
+            'sample_03/8801': { score: 104, missing: false },
+            'sample_04/8801': { score: 100, missing: false },
+          },
+        },
+      }), 'utf8');
+      const cc = runCli(['cross-check', '--ledger', ledgerPath, '--section', 'G', '--snapshot', snapPath, '--out', diffPath, '--absorb']);
+      expect(cc.report.ok).toBe(true);
+      expect(cc.report.matchesCount).toBe(2);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

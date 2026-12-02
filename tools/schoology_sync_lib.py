@@ -24,7 +24,7 @@ A2_LEDGER_KIND_TO_CATEGORY = {
 }
 
 A2_LEDGER_KIND_POINTS = {
-    'ixl_engagement': 10,
+    'ixl_engagement': 100,
     'ixl_assignment': 10,
     'try_it': 10,
     'quiz': 20,
@@ -63,7 +63,7 @@ def assignment_description(
         return (
             f'Daily IXL Engagement: {skill_label}. '
             'Absent or marked Missing? Reach SmartScore 60 on this IXL skill and send a '
-            'screenshot via Schoology message so I can verify on IXL and update your grade to 10/10.'
+            'screenshot via Schoology message so I can verify on IXL and update your grade to 100/100.'
         )
     if kind == 'ixl_assignment':
         skill_label = ixl_summary or title or 'assigned IXL skill'

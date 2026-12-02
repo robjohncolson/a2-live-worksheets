@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Extensive IXL Digest & Make-Up Verification CLI for Periods C, D, G.
 // Usage:
-//   node scripts/ixl-digest.mjs --input ixl.csv --code KQL --section C --date 2026-12-02 [--mode engagement|assignment|verify] [--commit]
+//   node scripts/ixl-digest.mjs --input ixl.csv --code KQL --section C --date 2026-12-02 [--mode engagement|group-jam|assignment|verify] [--commit]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -26,7 +26,7 @@ import { parseFlags } from './a2-gradebook.mjs';
 export function runCli(argv = process.argv.slice(2)) {
   const flags = parseFlags(argv);
   if (!flags.input || !flags.section || flags.help) {
-    console.log('Usage: node scripts/ixl-digest.mjs --input FILE --section C|D|G [--code CODE] [--date YYYY-MM-DD] [--mode engagement|assignment|verify] [--roster CSV] [--aliases JSON] [--ledger JSON] [--out-dir DIR] [--verify-makeups JSON] [--commit] [--force-lower]');
+    console.log('Usage: node scripts/ixl-digest.mjs --input FILE --section C|D|G [--code CODE] [--date YYYY-MM-DD] [--mode engagement|group-jam|assignment|verify] [--roster CSV] [--aliases JSON] [--ledger JSON] [--out-dir DIR] [--verify-makeups JSON] [--commit] [--force-lower]');
     return { ok: true };
   }
 

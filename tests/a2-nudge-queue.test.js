@@ -64,6 +64,7 @@ describe('a2-nudge-queue', () => {
     expect(q1.counts).toMatchObject({ draftStudents: 2, suppressedStudents: 0, eligibleItems: 3, notYetDueCells: 1 });
     const u1Draft = q1.drafts.find((d) => d.username === 'u1');
     expect(u1Draft.body).toContain('IXL KQL');
+    expect(u1Draft.body).toContain('100/100');
     expect(u1Draft.body).toContain('2-1 Try It 5');
     expect(u1Draft.body).not.toContain('2-2 Try It 1');
 

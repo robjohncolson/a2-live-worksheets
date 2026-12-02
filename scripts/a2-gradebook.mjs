@@ -6,12 +6,17 @@
 //   node scripts/a2-gradebook.mjs set-score --section C --key TI:2-1:5 --user u1 --score 8 [--missing] [--source manual] [--evidence-ref IMG_1.jpg] [--force-lower] [--ledger PATH]
 //   node scripts/a2-gradebook.mjs audit-minimums [--quarter Q2] [--ledger PATH]
 //   node scripts/a2-gradebook.mjs export-plan --section C [--ledger PATH] [--json]
+//   node scripts/a2-gradebook.mjs cross-check --section C --snapshot SNAP.json [--uid-map MAP.json] [--out DIFF.json] [--absorb] [--ledger PATH]
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   DEFAULT_LEDGER_PATH,
+  absorbSnapshotIntoLedger,
   auditQuarterMinimums,
   computeSyncPlan,
   createEmptyLedger,
+  crossCheckSnapshot,
   loadLedger,
   saveLedger,
   setCellScore,
@@ -45,7 +50,7 @@ export function runCli(argv = process.argv.slice(2)) {
   const ledgerPath = flags.ledger || DEFAULT_LEDGER_PATH;
 
   if (!command || flags.help) {
-    console.log('Usage: node scripts/a2-gradebook.mjs <init|upsert-column|set-score|audit-minimums|export-plan> [options]');
+    console.log('Usage: node scripts/a2-gradebook.mjs <init|upsert-column|set-score|audit-minimums|export-plan|cross-check> [options]');
     return { ok: true };
   }
 
@@ -126,6 +131,44 @@ export function runCli(argv = process.argv.slice(2)) {
       }));
     }
     return plan;
+  }
+
+  if (command === 'cross-check') {
+    if (typeof flags.snapshot !== 'string') {
+      throw new Error('--snapshot <file.json> is required for cross-check');
+    }
+    const ledger = loadLedger(ledgerPath);
+    const snapshot = JSON.parse(readFileSync(flags.snapshot, 'utf8'));
+    const uidMap = typeof flags['uid-map'] === 'string' && existsSync(flags['uid-map'])
+      ? JSON.parse(readFileSync(flags['uid-map'], 'utf8'))
+      : {};
+    let report = crossCheckSnapshot(ledger, snapshot, { section: flags.section, uidMap });
+    let absorbCounts = null;
+    if (flags.absorb) {
+      const absorbed = absorbSnapshotIntoLedger(ledger, snapshot, { section: flags.section, uidMap });
+      saveLedger(absorbed.ledger, ledgerPath);
+      absorbCounts = absorbed.counts;
+      report = crossCheckSnapshot(absorbed.ledger, snapshot, { section: flags.section, uidMap });
+    }
+    if (typeof flags.out === 'string') {
+      mkdirSync(dirname(flags.out), { recursive: true });
+      writeFileSync(flags.out, JSON.stringify({ report, absorbCounts }, null, 2) + '\n', 'utf8');
+    }
+    // Print counts only to stdout — never expose student names/usernames.
+    console.log(JSON.stringify({
+      ok: report.ok,
+      section: report.section,
+      matchesCount: report.matchesCount,
+      mismatchesCount: report.mismatches.length,
+      scaleDriftCount: report.scaleDrift.length,
+      onlyInSchoologyCols: report.onlyInSchoology.columns.length,
+      onlyInSchoologyCells: report.onlyInSchoology.cells.length,
+      onlyInLedgerCols: report.onlyInLedger.columns.length,
+      onlyInLedgerCells: report.onlyInLedger.cells.length,
+      ...(absorbCounts ? { absorbCounts } : {}),
+      ...(typeof flags.out === 'string' ? { out: flags.out } : {}),
+    }));
+    return { report, absorbCounts };
   }
 
   throw new Error(`Unknown command "${command}"`);

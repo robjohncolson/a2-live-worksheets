@@ -1,6 +1,7 @@
 # Algebra 2 Schoology Grading Pipeline — Long-Horizon Build Plan (`PLAN.md`)
 
-This document is the single source of truth for building and polishing the Algebra 2 (Periods **C, D, G**) grading, evidence-capture, Schoology sync, and nudge pipeline. It is written so any agent (**Antigravity Gemini**, **Grok Build**, **Grok Bot**, or **OpenCode DeepSeek Flash v4.1**) can inspect `git log` + `PLAN.md`, orient immediately, and implement the next unchecked phase without guessing.
+> **STATUS: ALL PHASES (0–6) COMPLETE & UPDATED TO OPTION A (`100-pt Engagement IXL`) + GROK BOT CROSS-CHECK (2026-12-02).**
+> You do **NOT** need to run OpenCode / DeepSeek Flash v4.1 to build this pipeline — Phases 0–6 are already implemented, tested, and committed. Any agent reading this file should follow `.grok/skills/grading-pipeline/SKILL.md` (or `.agents/` / `.claude/`) to *run* the pipeline, not rebuild it.
 
 ---
 
@@ -39,7 +40,7 @@ From `tools/schoology_sync_section.py` and `roster-server/grade-config.js`:
 
 | Schoology Category | Weight & Qtr Min | Item Kind | Points | Due Date & Missing Rule | Make-Up / Replacement Rule |
 |---|---|---|---|---|---|
-| `Engagement` | **10%** (min **10**/qtr) | Daily IXL (`ixl_engagement`: Group Jam, Web Jam, or skill practice) | **10 pts** | Same class day. Missed or unsatisfactory → **Missing flag immediately** (Schoology orange hexagon = 0). | Homework make-up: **SmartScore ≥ 60 → 10/10 (100%)**, verified on IXL by teacher/agent before updating; clears Missing flag. |
+| `Engagement` | **10%** (min **10**/qtr) | Daily IXL (`ixl_engagement`: Group Jam, Web Jam, or skill practice) | **100 pts** | Same class day. Missed or unsatisfactory → **Missing flag immediately** (Schoology orange hexagon = 0). | Live Group Jam = `100 + 1` per correct. Homework make-up: **SmartScore ≥ 60 → 100/100 (100%)**, verified on IXL by teacher/agent before updating; clears Missing flag. |
 | `Assignments` | **40%** (min **10**/qtr) | Packet **Try-It** (`try_it`: **1 column per Try-It**, 2–4 per packet) | **10 pts** each | Section's **quiz date** (when teacher collects packets). Blank/unturned-in → **Missing flag immediately**. | Graded on accuracy + depth of work. Always improvable/resubmittable; **never lowers** an existing grade. |
 | `Assignments` | *(same)* | **Promoted IXL** (`ixl_assignment`: **only** when teacher explicitly promotes a low-skill IXL out of Engagement) | **10 pts** | Section's chosen due date. Missed → **Missing flag immediately**. | **SmartScore ≥ 70 → 10/10 (100%)**. Never auto-promote without explicit teacher instruction. |
 | `Assessments` | **50%** (min **4**/qtr) | **Lesson Quiz** (`quiz`: after each lesson packet) | **20 pts** | Section's quiz date. | Mapped IXL make-up skill(s) + screenshot submission → verified on IXL → **full replacement** up to 100% (20/20). Never lowers existing grade. |
@@ -47,7 +48,7 @@ From `tools/schoology_sync_section.py` and `roster-server/grade-config.js`:
 
 ### Auto-Embedded Self-Serve Descriptions
 Every Schoology column created by the pipeline MUST populate its assignment description with clear student self-serve make-up instructions:
-- **Engagement IXL:** Include IXL 3-letter code + skill name + *"Absent or marked Missing? Reach **SmartScore 60** on IXL `<CODE>` and send a screenshot via Schoology message so I can verify on IXL and update your grade to 10/10."*
+- **Engagement IXL:** Include IXL 3-letter code + skill name + *"Absent or marked Missing? Reach **SmartScore 60** on IXL `<CODE>` and send a screenshot via Schoology message so I can verify on IXL and update your grade to 100/100."*
 - **Promoted Assignment IXL:** Include IXL code + skill name + *"Reach **SmartScore 70** on IXL `<CODE>` for full credit (10/10), and message a screenshot if completed late."*
 - **Packet Try-It:** Include Lesson + Try-It number + *"Graded on accuracy and depth of work. Redo or finish this Try-It in your packet and turn it in anytime to raise your score."*
 - **Lesson Quiz / Unit Assessment:** Include mapped make-up IXL code(s) + *"To make up or improve this assessment, complete the listed IXL skill(s) and send a screenshot via Schoology message for verification (full replacement)."*
@@ -57,8 +58,9 @@ Every Schoology column created by the pipeline MUST populate its assignment desc
 - **Packet Try-It Missing:** Nudge **7 days after the quiz/due date**, consolidated into **one** clean bulleted Schoology message per student (listing missing Try-Its and missing IXL codes together).
 - **Suppression:** Never send another automated nudge for the same student within 7 days unless explicitly forced. Always display a preview list for teacher approval before sending via Edge CDP.
 
-### Book of Record & Multi-Workflow Capture
-- **Book of Record:** **Schoology** is the primary book of record. `roster-local/gradebook/ledger.json` is the local authoritative backup + evidence store from which Schoology can be snapshotted (preserving manual edits) or fully rehydrated if anything breaks.
+### Book of Record, Cross-Check, & Multi-Workflow Capture
+- **Book of Record:** **Schoology** is the primary book of record. `roster-local/gradebook/ledger.json` is the local authoritative backup + evidence store from which Schoology can be snapshotted (preserving manual/Grok Bot edits) or fully rehydrated if anything breaks.
+- **Dual-Entry Cross-Check (Grok Bot ↔ Scripts):** Run `python tools/schoology_push_ledger.py --section C --snapshot ...` followed by `node scripts/a2-gradebook.mjs cross-check --section C --snapshot ... [--absorb]` to verify Grok Bot's visual Schoology writes match the local ledger and flag any mismatches or point-scale drift (`10` vs `100`).
 - **Supported Capture Workflows:**
   1. **Phone → Google Photos → Gemini Web App** (`docs/GEMINI_WEBAPP_TRYIT_PROMPT.md`) → `a2-tryit-vision/v1` JSON → local Review UI → ledger → Schoology.
   2. **Bulk PDF Packet Scan → LaTeX Packet Map → Cropped PNGs** (`roster-local/grading/evidence/`) → In-IDE Vision **or** anonymized Gemini Web App export (`S01_TI5.png`) → same `a2-tryit-vision/v1` JSON → Review UI → ledger → Schoology.

@@ -138,10 +138,25 @@ describe('a2-ixl-digest', () => {
     expect(claims[1]).toMatchObject({ status: 'BELOW_THRESHOLD', observedSmartScore: 55, readyToUpdate: false });
 
     const committed = commitIxlDigestToLedger(ledger, day2);
-    // Samira cleared Missing -> 10; Jordan's existing 10 is NOT lowered even though day2 row had 50
-    expect(committed.ledger.cells['C/IXL:2026-12-02:78A/sbrooks_s4']).toMatchObject({ score: 10, missing: false });
-    expect(committed.ledger.cells['C/IXL:2026-12-02:78A/jpatel_s1']).toMatchObject({ score: 10, missing: false });
+    // Samira cleared Missing -> 100 (Option A Engagement); Jordan's existing 100 is NOT lowered even though day2 row had 50
+    expect(committed.ledger.cells['C/IXL:2026-12-02:78A/sbrooks_s4']).toMatchObject({ score: 100, missing: false });
+    expect(committed.ledger.cells['C/IXL:2026-12-02:78A/jpatel_s1']).toMatchObject({ score: 100, missing: false });
     expect(committed.counts.blockedLower).toBe(1);
+  });
+
+  it('scores live Group Jams as 100 + 1 per correct and marks non-starters Missing', () => {
+    const roster = parseRosterCsv(SYNTHETIC_CSV);
+    const ingest = parseIxlInput(
+      'Student,Score\nJordan Patel,5/6\nTaylor Chen,3/6\n',
+      { code: 'L8C', section: 'G', date: '2026-12-02', mode: 'group-jam' }
+    );
+    const digest = buildIxlDigest({ ingest, roster, section: 'C' });
+    const jordan = digest.students.find((s) => s.username === 'jpatel_s1');
+    const taylorC = digest.students.find((s) => s.username === 'tchen_s2');
+    const samira = digest.students.find((s) => s.username === 'sbrooks_s4');
+    expect(jordan).toMatchObject({ points: 105, missing: false, gradeAction: 'PASS' });
+    expect(taylorC).toMatchObject({ points: 103, missing: false, gradeAction: 'PASS' });
+    expect(samira).toMatchObject({ points: 0, missing: true, gradeAction: 'MISSING' });
   });
 
   it('runs scripts/ixl-digest.mjs CLI end-to-end in a temp directory', () => {
@@ -175,7 +190,7 @@ describe('a2-ixl-digest', () => {
       expect(res.verifications[0].readyToUpdate).toBe(true);
 
       const savedLedger = loadLedger(ledgerPath);
-      expect(savedLedger.cells['C/IXL:2026-12-02:78A/jpatel_s1'].score).toBe(10);
+      expect(savedLedger.cells['C/IXL:2026-12-02:78A/jpatel_s1'].score).toBe(100);
       expect(savedLedger.cells['C/IXL:2026-12-02:78A/sbrooks_s4'].missing).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
