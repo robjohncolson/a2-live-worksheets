@@ -213,8 +213,8 @@ Allowed enums:
 | Phase 1 | Policy Sync, Grok Skill, & Local Rehydration Ledger | `[x]` Done | `7f0bfa8` | Created `.grok/skills/grading-pipeline/SKILL.md`, `lib/a2-gradebook-store.mjs`, `scripts/a2-gradebook.mjs`, `tests/a2-gradebook-store.test.js` (`AGENTS.md`/`CLAUDE.md` kept untouched per dirty-tree rule) |
 | Phase 2 | Extensive IXL Digest & Make-Up Verification Engine | `[x]` Done | `f32095e` | Created `lib/a2-ixl-digest.mjs`, `scripts/ixl-digest.mjs`, `tests/a2-ixl-digest.test.js` |
 | Phase 3 | Try-It Vision Import (Google Photos) & Local Review UI | `[x]` Done | `4bb584a` | Created `lib/a2-tryit-import.mjs`, `scripts/build-tryit-prompt.mjs`, `scripts/import-tryit-grades.mjs`, `tests/a2-tryit-import.test.js` |
-| Phase 4 | Schoology Ops Upgrade (Missing Flag, Descriptions, Rehydrate) | `[x]` Done | *(pending)* | Created `docs/SCHOOLOGY_DOM_NOTES.md`, `tools/schoology_push_ledger.py`, `tests/test_schoology_push_ledger.py`; upgraded `tools/schoology_sync_lib.py` & `tools/schoology_ops.py` (run `--discover-dom` before first live `--apply`) |
-| Phase 5 | LaTeX Packet Map + Bulk PDF Scan Cropper & Anonymized Export | `[ ]` Pending | — | — |
+| Phase 4 | Schoology Ops Upgrade (Missing Flag, Descriptions, Rehydrate) | `[x]` Done | `542d2d2` | Created `docs/SCHOOLOGY_DOM_NOTES.md`, `tools/schoology_push_ledger.py`, `tests/test_schoology_push_ledger.py`; upgraded `tools/schoology_sync_lib.py` & `tools/schoology_ops.py` (run `--discover-dom` before first live `--apply`) |
+| Phase 5 | LaTeX Packet Map + Bulk PDF Scan Cropper & Anonymized Export | `[x]` Done | *(pending)* | Created `tools/build_packet_map.py`, `tools/split_packet_scan.py`, `data/packet-maps/.gitkeep`, `tests/test_packet_map.py` |
 | Phase 6 | Granular Schoology Nudge & Screenshot Make-Up Triage Loop | `[ ]` Pending | — | — |
 
 ---
@@ -281,7 +281,7 @@ Allowed enums:
        - Compares `ledger.json` against live Schoology snapshot; creates missing columns with auto-descriptions and places them in the `Assignments` materials folder; sets/clears Missing flags and pushes changed scores; updates `syncedScore`/`syncedMissing`/`schoologyAssignmentId` in `ledger.json` after verified persistence.
   - **Verification:** `pytest tests/test_schoology_sync_lib.py tests/test_schoology_push_ledger.py` (with mocked CDP); dry-run against one live Schoology course before `--apply`.
 
-- [ ] **Phase 5 — LaTeX Packet Map + Bulk PDF Scan Splitter & Anonymized Gemini Export**
+- [x] **Phase 5 — LaTeX Packet Map + Bulk PDF Scan Splitter & Anonymized Gemini Export**
   - **Owned files:** `tools/build_packet_map.py`, `tools/split_packet_scan.py`, `data/packet-maps/.gitkeep`, `tests/test_packet_map.py`.
   - **Tasks:**
     1. Build `tools/build_packet_map.py`: parses `../Lesson_planning/a2_<L>_fast.tex` (`\wspart{Try It ...}`, `\ans{...}{...}`, `% Teacher note:`, `\ixlrow`) and locates Try-It regions + page-1 Name box on compiled `a2_<L>_fast.pdf` (using `pypdf`/`pymupdf` or `pdftoppm` fallback — check installed Python PDF packages before choosing) to emit `data/packet-maps/<lesson>.json` (`a2-packet-map/v1`).
