@@ -967,36 +967,82 @@ def set_cell_missing(
     except Exception:  # noqa: BLE001
         pass
 
-    opened = cdp.eval_js(
+    cell_rect = cdp.eval_js(
         "(function(){"
         f"  var c = document.querySelector({json.dumps(selector)});"
-        "  if (!c) return false;"
+        "  if (!c) return null;"
         "  c.scrollIntoView({block:'center', inline:'center'});"
-        "  var trig = c.querySelector('.exception, .exception-trigger, button[aria-label*=\"exception\" i], [class*=\"exception\"]');"
-        "  if (trig) { trig.click(); return true; }"
-        "  var inp = c.querySelector('input.grader-edit-input');"
-        "  if (inp) { inp.focus(); return true; }"
-        "  return false;"
+        "  var r = c.getBoundingClientRect();"
+        "  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };"
         "})()"
     )
+    if isinstance(cell_rect, dict) and (cell_rect.get("w") or 0) > 0 and hasattr(cdp, "send"):
+        try:
+            cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": cell_rect["x"], "y": cell_rect["y"]})
+            time.sleep(0.25)
+        except Exception:  # noqa: BLE001
+            pass
+
+    ex_rect = cdp.eval_js(
+        "(function(){"
+        f"  var ex = document.querySelector({json.dumps(selector)} + ' .s-js-grade-exception');"
+        "  if (!ex) return null;"
+        "  var r = ex.getBoundingClientRect();"
+        "  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };"
+        "})()"
+    )
+    if isinstance(ex_rect, dict) and (ex_rect.get("w") or 0) > 0 and (ex_rect.get("h") or 0) > 0 and hasattr(cdp, "click"):
+        cdp.click(ex_rect["x"], ex_rect["y"])
+        opened = True
+    else:
+        opened = cdp.eval_js(
+            "(function(){"
+            f"  var c = document.querySelector({json.dumps(selector)});"
+            "  if (!c) return false;"
+            "  c.scrollIntoView({block:'center', inline:'center'});"
+            "  var trig = c.querySelector('.s-js-grade-exception, .exception, .exception-trigger, button[aria-label*=\"exception\" i], [class*=\"exception\"]');"
+            "  if (trig) { trig.click(); return true; }"
+            "  var inp = c.querySelector('input.grader-edit-input');"
+            "  if (inp) { inp.focus(); return true; }"
+            "  return false;"
+            "})()"
+        )
     if not opened:
         return {"ok": False, "missing": current["missing"], "changed": False, "error": "could not open cell exception menu"}
 
-    time.sleep(0.35)
-    clicked_reason = cdp.eval_js(
+    time.sleep(0.4)
+    reason_info = cdp.eval_js(
         "(function(){"
-        "  var btns = document.querySelectorAll('.exception-popover__reason-button, .exception-popover button, [role=\"menuitem\"]');"
+        "  var btns = document.querySelectorAll('.exception-popover__reason-button, .exception-popover button');"
+        "  var fallbackBtn = null;"
         "  for (var i = 0; i < btns.length; i++) {"
         "    var txt = (btns[i].textContent || '').trim().toLowerCase();"
-        "    if (txt.indexOf('missing') !== -1) { btns[i].click(); return true; }"
+        "    if (txt.indexOf('missing') !== -1) {"
+        "      var r = btns[i].getBoundingClientRect();"
+        "      if (r && r.width > 0 && r.height > 0) {"
+        "        return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };"
+        "      }"
+        "      if (!fallbackBtn) fallbackBtn = btns[i];"
+        "    }"
         "  }"
-        "  return false;"
+        "  if (fallbackBtn) { fallbackBtn.click(); return { clickedJs: true }; }"
+        "  return null;"
         "})()"
     )
+    if isinstance(reason_info, dict) and (reason_info.get("w") or 0) > 0 and hasattr(cdp, "click"):
+        if hasattr(cdp, "send"):
+            try:
+                cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": reason_info["x"], "y": reason_info["y"]})
+            except Exception:  # noqa: BLE001
+                pass
+        cdp.click(reason_info["x"], reason_info["y"])
+        clicked_reason = True
+    else:
+        clicked_reason = bool(reason_info)
     if not clicked_reason:
         return {"ok": False, "missing": current["missing"], "changed": False, "error": "Missing exception button not found in popover"}
 
-    for _ in range(6):
+    for _ in range(8):
         time.sleep(0.4)
         after = read_cell_state(cdp, column_key, row_index)
         if after["missing"] == bool(missing):
@@ -1108,9 +1154,65 @@ def discover_dom_selectors(cdp: EdgeCDP, course_id: str) -> dict:
     return {"courseId": str(course_id), "addForm": add_probe, "gradebook": gb_probe}
 
 
-def edit_assignment_url(nid: str) -> str:
+def edit_assignment_url(nid: str, course_id: Optional[str] = None) -> str:
     """Return the Edit Assignment form URL for an existing assignment node id."""
+    if course_id:
+        return f"{SCHOOLOGY_BASE}/assignment/edit/{course_id}/{nid}/basic?topic=true"
     return f"{SCHOOLOGY_BASE}/assignment/{nid}/edit"
+
+
+def update_assignment(
+    cdp: EdgeCDP,
+    course_id: str,
+    nid: str,
+    *,
+    title: Optional[str] = None,
+    description: Optional[str] = None,
+    category_id: Optional[str] = None,
+) -> dict:
+    """Update title, category, and/or description on an existing Schoology column/assignment."""
+    if not nid or not course_id:
+        return {"ok": False, "error": "course_id and nid are required"}
+    cdp.attach_url(edit_assignment_url(str(nid), str(course_id)), wait_ms=2500)
+    form_present = cdp.eval_js("!!document.querySelector('form#s-grade-item-add-form')")
+    if not form_present:
+        return {"ok": False, "error": f"Edit form not found for {course_id}/{nid}"}
+
+    has_desc_box = bool(cdp.eval_js("!!document.querySelector('textarea[name=\"description\"]')"))
+
+    js_lines = ["(function(){"]
+    if title is not None:
+        js_lines.extend([
+            "  var tel = document.querySelector('input[name=\"title\"]');",
+            f"  if (tel) {{ tel.value = {json.dumps(title)}; tel.dispatchEvent(new Event('input', {{bubbles:true}})); tel.dispatchEvent(new Event('change', {{bubbles:true}})); }}",
+        ])
+    if category_id is not None:
+        js_lines.extend([
+            "  var cel = document.querySelector('select[name=\"grading_category_id\"]');",
+            f"  if (cel) {{ cel.value = {json.dumps(str(category_id))}; cel.dispatchEvent(new Event('change', {{bubbles:true}})); }}",
+        ])
+    if description is not None and has_desc_box:
+        js_lines.extend([
+            "  var del = document.querySelector('textarea[name=\"description\"]');",
+            f"  if (del) {{ del.value = {json.dumps(description)}; del.dispatchEvent(new Event('input', {{bubbles:true}})); del.dispatchEvent(new Event('change', {{bubbles:true}})); }}",
+            "  if (window.tinyMCE && typeof window.tinyMCE.get === 'function') {",
+            "    var ed = window.tinyMCE.get('edit-description');",
+            f"    if (ed) {{ ed.setContent({json.dumps(description)}); if (ed.save) ed.save(); }}",
+            "    if (window.tinyMCE.triggerSave) window.tinyMCE.triggerSave();",
+            "  }",
+        ])
+    js_lines.append("})()")
+    cdp.eval_js("\n".join(js_lines))
+    time.sleep(0.3)
+
+    clicked = cdp.eval_js(
+        "(function(){var el=document.querySelector('input#edit-submit');"
+        "if(!el)return false;el.click();return true;})()"
+    )
+    if not clicked:
+        return {"ok": False, "has_description_box": has_desc_box, "error": "Submit button not found on edit form"}
+    time.sleep(2.0)
+    return {"ok": True, "assignment_id": str(nid), "has_description_box": has_desc_box, "error": None}
 
 
 def update_assignment_description(cdp: EdgeCDP, nid: str, description: str) -> dict:

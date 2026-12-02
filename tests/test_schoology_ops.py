@@ -426,6 +426,45 @@ class TestPhase4DescriptionsAndMissing(unittest.TestCase):
         self.assertTrue(fake.urls[0].endswith("/assignment/88001/edit"))
         self.assertTrue(fake.tinymce_called)
 
+    def test_update_assignment_sets_title_category_and_description(self):
+        class _EditFakeCDP(_MissingFakeCDP):
+            def eval_js(self, expr):
+                if '!!document.querySelector(\'textarea[name="description"]\')' in expr:
+                    return True
+                if "tel.value =" in expr:
+                    m_t = re.search(r'tel\.value\s*=\s*(".*?");', expr)
+                    if m_t:
+                        self.form_values["title"] = json.loads(m_t.group(1))
+                if "cel.value =" in expr:
+                    m_c = re.search(r'cel\.value\s*=\s*(".*?");', expr)
+                    if m_c:
+                        self.form_values["grading_category_id"] = json.loads(m_c.group(1))
+                if "del.value =" in expr:
+                    m_d = re.search(r'del\.value\s*=\s*(".*?");', expr)
+                    if m_d:
+                        self.form_values["description"] = json.loads(m_d.group(1))
+                return super().eval_js(expr)
+
+        fake = _EditFakeCDP()
+        with mock.patch.object(ops.time, "sleep"):
+            res = ops.update_assignment(
+                fake,
+                "8537065934",
+                "8654346731",
+                title="Web Jam WMS + URV: Vertex form (2-1), Nov 13",
+                category_id="97612543",
+                description="<p>Make-up</p>",
+            )
+        self.assertEqual(
+            res,
+            {"ok": True, "assignment_id": "8654346731", "has_description_box": True, "error": None},
+        )
+        self.assertTrue(fake.urls[0].endswith("/assignment/edit/8537065934/8654346731/basic?topic=true"))
+        self.assertEqual(fake.form_values["title"], "Web Jam WMS + URV: Vertex form (2-1), Nov 13")
+        self.assertEqual(fake.form_values["grading_category_id"], "97612543")
+        self.assertEqual(fake.form_values["description"], "<p>Make-up</p>")
+        self.assertTrue(fake.tinymce_called)
+
 
 if __name__ == "__main__":
     unittest.main()
