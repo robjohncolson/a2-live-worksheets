@@ -261,6 +261,7 @@
     <a href="#photos">2. Try-Its: Google Photos + Gemini Web</a>
     <a href="#pdf">3. Try-Its: Bulk PDF Scan &amp; Crops</a>
     <a href="#schoology">4. Push, Missing Flags &amp; Rehydrate</a>
+    <a href="#twoway">4b. Two-Way Sync &amp; Preferences</a>
     <a href="#nudges">5. Nudges &amp; Make-Up Screenshots</a>
     <a href="#agents">6. Multi-Agent Handoff &amp; Safety</a>
   </nav>
@@ -420,6 +421,32 @@ Rules: Transcribe `rawName` verbatim (null + flag "illegible-name" if missing/un
       </div>
     </section>
 
+    <!-- 4B. TWO-WAY SYNC & LEARNED PREFERENCES -->
+    <section class="card" id="twoway">
+      <h2>4b. Two-Way Schoology Sync &amp; Preference Learning</h2>
+      <p>Whenever you edit grades, Missing flags, column categories, points, or titles directly in Schoology after a previous sync, pulling a snapshot teaches the pipeline both <strong>for that student</strong> (pinned immediately so scripts never overwrite you) and <strong>across future classes</strong> (generalized after 2+ observations, or right away with <code>--auto-activate</code>).</p>
+      <table>
+        <thead>
+          <tr><th>What You Change in Schoology</th><th>Pinned Immediately</th><th>What Pipeline Learns Automatically</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Clear Missing (0) &rarr; blank on non-starters</td><td>Yes (stays blank on future syncs)</td><td><code>nonStarterPolicy: blank</code> (or approve after 1)</td></tr>
+          <tr><td>Flatten <code>104</code> / <code>103</code> Jam scores &rarr; <code>100</code></td><td>Yes (protected by <code>teacherPinned</code>)</td><td><code>jamScoring: flat_100</code> (future Jams award 100 flat)</td></tr>
+          <tr><td>Edit IXL column title format</td><td>Yes (updates ledger baseline)</td><td><code>titleStyle</code> (prefix, code inclusion, skill name, date format)</td></tr>
+          <tr><td>Edit column category / max points (non-promotion)</td><td>Yes (reclassifies single IXL-to-Assignments promotions safely)</td><td><code>category</code> / <code>maxPoints</code> defaults per kind</td></tr>
+          <tr><td>Raise Missing/0 to partial floor (e.g. 50 or 60)</td><td>Yes (never lowered by scripts)</td><td>Logged as <code>suggested</code> <code>scoreFloor</code> (requires <code>--approve</code>)</td></tr>
+        </tbody>
+      </table>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Pull Live Schoology Changes, Pin Overrides &amp; Learn Patterns</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="python tools/schoology_push_ledger.py --section {SECTION} --snapshot roster-local/gradebook/snapshot-{SECTION}-{DATE}.json&#10;node scripts/a2-gradebook.mjs pull --section {SECTION} --snapshot roster-local/gradebook/snapshot-{SECTION}-{DATE}.json --out roster-local/gradebook/pull-{SECTION}-{DATE}.json"></code></pre>
+      </div>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Inspect, Approve, Reject, or Set Preference Rules Explicitly</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="node scripts/a2-gradebook.mjs preferences&#10;node scripts/a2-gradebook.mjs preferences --set --kind ixl_engagement --key nonStarterPolicy --value blank"></code></pre>
+      </div>
+    </section>
+
     <!-- 5. NUDGES & MAKEUP SCREENSHOTS -->
     <section class="card" id="nudges">
       <h2>5. Granular Missing-Work Nudges &amp; Make-Up Screenshot Verification</h2>
@@ -453,7 +480,7 @@ Rules: Transcribe `rawName` verbatim (null + flag "illegible-name" if missing/un
       <ul>
         <li><strong>Privacy:</strong> Every student name, roster CSV, IXL pull, photo crop, and <code>ledger.json</code> lives strictly inside gitignored <code>roster-local/</code>.</li>
         <li><strong>Tests to run after any future code tweak:</strong>
-          <code>npx vitest run tests/a2-gradebook-store.test.js tests/a2-ixl-digest.test.js tests/a2-tryit-import.test.js tests/a2-nudge-queue.test.js</code> and <code>pytest tests/ -q</code>.
+          <code>npx vitest run tests/a2-gradebook-store.test.js tests/a2-preferences.test.js tests/a2-ixl-digest.test.js tests/a2-tryit-import.test.js tests/a2-nudge-queue.test.js</code> and <code>pytest tests/ -q</code>.
         </li>
       </ul>
     </section>

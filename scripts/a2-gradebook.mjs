@@ -7,6 +7,8 @@
 //   node scripts/a2-gradebook.mjs audit-minimums [--quarter Q2] [--ledger PATH]
 //   node scripts/a2-gradebook.mjs export-plan --section C [--ledger PATH] [--json]
 //   node scripts/a2-gradebook.mjs cross-check --section C --snapshot SNAP.json [--uid-map MAP.json] [--out DIFF.json] [--absorb] [--ledger PATH]
+//   node scripts/a2-gradebook.mjs pull --section C --snapshot SNAP.json [--uid-map MAP.json] [--out REPORT.json] [--auto-activate] [--prefer-schoology] [--no-import-columns] [--no-learn] [--dry-run] [--ledger PATH]
+//   node scripts/a2-gradebook.mjs preferences [--approve RULE_ID] [--reject RULE_ID] [--set --kind K --key KEY --value VAL [--section S]] [--ledger PATH]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,10 +18,14 @@ import {
   auditQuarterMinimums,
   computeSyncPlan,
   createEmptyLedger,
+  createEmptyPreferences,
   crossCheckSnapshot,
   loadLedger,
+  reconcileFromSchoology,
   saveLedger,
   setCellScore,
+  setExplicitPreference,
+  setPreferenceRuleStatus,
   upsertColumn,
 } from '../lib/a2-gradebook-store.mjs';
 
@@ -45,12 +51,25 @@ export function parseArgs(argv) {
   return { command, flags: parseFlags(rest) };
 }
 
+function parsePrefValue(raw) {
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  if (raw === 'null') return null;
+  if (typeof raw === 'string' && raw.trim() !== '' && Number.isFinite(Number(raw))) {
+    return Number(raw);
+  }
+  if (typeof raw === 'string' && (raw.trim().startsWith('{') || raw.trim().startsWith('['))) {
+    try { return JSON.parse(raw); } catch { /* fall through to string */ }
+  }
+  return raw;
+}
+
 export function runCli(argv = process.argv.slice(2)) {
   const { command, flags } = parseArgs(argv);
   const ledgerPath = flags.ledger || DEFAULT_LEDGER_PATH;
 
   if (!command || flags.help) {
-    console.log('Usage: node scripts/a2-gradebook.mjs <init|upsert-column|set-score|audit-minimums|export-plan|cross-check> [options]');
+    console.log('Usage: node scripts/a2-gradebook.mjs <init|upsert-column|set-score|audit-minimums|export-plan|cross-check|pull|preferences> [options]');
     return { ok: true };
   }
 
@@ -161,6 +180,9 @@ export function runCli(argv = process.argv.slice(2)) {
       matchesCount: report.matchesCount,
       mismatchesCount: report.mismatches.length,
       scaleDriftCount: report.scaleDrift.length,
+      teacherOverridesCount: (report.teacherOverrides || []).length,
+      columnOverridesCount: (report.columnOverrides || []).length,
+      concurrentConflictsCount: (report.concurrentConflicts || []).length,
       onlyInSchoologyCols: report.onlyInSchoology.columns.length,
       onlyInSchoologyCells: report.onlyInSchoology.cells.length,
       onlyInLedgerCols: report.onlyInLedger.columns.length,
@@ -169,6 +191,101 @@ export function runCli(argv = process.argv.slice(2)) {
       ...(typeof flags.out === 'string' ? { out: flags.out } : {}),
     }));
     return { report, absorbCounts };
+  }
+
+  if (command === 'pull') {
+    if (typeof flags.snapshot !== 'string') {
+      throw new Error('--snapshot <file.json> is required for pull');
+    }
+    const ledger = loadLedger(ledgerPath);
+    const snapshot = JSON.parse(readFileSync(flags.snapshot, 'utf8'));
+    const uidMap = typeof flags['uid-map'] === 'string' && existsSync(flags['uid-map'])
+      ? JSON.parse(readFileSync(flags['uid-map'], 'utf8'))
+      : {};
+    const dryRun = Boolean(flags['dry-run']);
+    const result = reconcileFromSchoology(ledger, snapshot, {
+      section: flags.section,
+      uidMap,
+      importNewColumns: !flags['no-import-columns'],
+      preferSchoologyOnConflict: Boolean(flags['prefer-schoology']),
+      autoLearn: !flags['no-learn'],
+      autoActivate: Boolean(flags['auto-activate']),
+    });
+    if (!dryRun) {
+      saveLedger(result.ledger, ledgerPath);
+    }
+    if (typeof flags.out === 'string') {
+      mkdirSync(dirname(flags.out), { recursive: true });
+      writeFileSync(flags.out, JSON.stringify({
+        dryRun,
+        counts: result.counts,
+        report: result.report,
+        learning: result.learning,
+      }, null, 2) + '\n', 'utf8');
+    }
+    const summarizeRule = (r) => ({
+      id: r.id,
+      kind: r.kind,
+      section: r.section || null,
+      key: r.key,
+      value: r.value,
+      status: r.status,
+      observedCount: r.observedCount,
+    });
+    console.log(JSON.stringify({
+      ok: true,
+      dryRun,
+      section: result.report.section,
+      counts: result.counts,
+      concurrentConflictsCount: result.report.concurrentConflicts.length,
+      learning: {
+        signalsCount: result.learning.signalsCount,
+        newlyActivated: result.learning.newlyActivated.map(summarizeRule),
+        updatedSuggestions: result.learning.updatedSuggestions.map(summarizeRule),
+      },
+      ...(typeof flags.out === 'string' ? { out: flags.out } : {}),
+    }));
+    return result;
+  }
+
+  if (command === 'preferences') {
+    const ledger = loadLedger(ledgerPath);
+    let prefs = ledger.preferences || createEmptyPreferences();
+    let mutated = false;
+
+    if (typeof flags.approve === 'string') {
+      prefs = setPreferenceRuleStatus(prefs, flags.approve, 'active');
+      mutated = true;
+    } else if (typeof flags.reject === 'string') {
+      prefs = setPreferenceRuleStatus(prefs, flags.reject, 'rejected');
+      mutated = true;
+    } else if (flags.set) {
+      if (typeof flags.kind !== 'string' || typeof flags.key !== 'string' || flags.value === undefined) {
+        throw new Error('--set requires --kind, --key, and --value');
+      }
+      prefs = setExplicitPreference(prefs, {
+        kind: flags.kind,
+        section: typeof flags.section === 'string' ? flags.section : null,
+        key: flags.key,
+        value: parsePrefValue(flags.value),
+      });
+      mutated = true;
+    }
+
+    if (mutated) {
+      const next = { ...ledger, updatedAt: new Date().toISOString(), preferences: prefs };
+      saveLedger(next, ledgerPath);
+    }
+
+    const out = {
+      schemaVersion: prefs.schemaVersion,
+      minObservations: prefs.minObservations,
+      byKind: prefs.byKind,
+      bySection: prefs.bySection,
+      rules: prefs.rules,
+    };
+    console.log(JSON.stringify(out, null, 2));
+    return out;
   }
 
   throw new Error(`Unknown command "${command}"`);

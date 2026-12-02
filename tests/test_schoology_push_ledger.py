@@ -142,6 +142,73 @@ class TestPlanLedgerPush(unittest.TestCase):
             rc = push.main(["--section", "C", "--ledger", path, "--dry-run"])
             self.assertEqual(rc, 0)
 
+    def test_live_override_guard_and_teacher_pinned_skip(self):
+        ledger = _sample_ledger()
+        # u_s1 previously synced as Missing (0); teacher cleared it live in Schoology to blank
+        ledger["cells"]["C/IXL:2026-12-02:KQL/u_s1"]["syncedScore"] = 0
+        ledger["cells"]["C/IXL:2026-12-02:KQL/u_s1"]["syncedMissing"] = True
+        ledger["columns"]["C/IXL:2026-12-02:KQL"]["schoologyAssignmentId"] = "555009"
+        # u_s4 is pinned by teacher after a manual edit
+        ledger["cells"]["C/TI:2-1:5/u_s4"] = {
+            "section": "C",
+            "columnKey": "TI:2-1:5",
+            "username": "u_s4",
+            "score": 10,
+            "missing": False,
+            "syncedScore": 8,
+            "syncedMissing": False,
+            "teacherPinned": True,
+        }
+        # u_s5 was explicitly cleared to blank
+        ledger["cells"]["C/TI:2-1:5/u_s5"] = {
+            "section": "C",
+            "columnKey": "TI:2-1:5",
+            "username": "u_s5",
+            "score": None,
+            "missing": False,
+            "cleared": True,
+            "syncedScore": None,
+            "syncedMissing": False,
+        }
+        live_snap = {
+            "columns": [
+                {"columnKey": "555001", "title": "2-1 Try It 5"},
+                {"columnKey": "555009", "title": "2026-12-02 IXL KQL"},
+            ],
+            "cells": {
+                "901/555009": {"score": None, "missing": False},
+                "901/555001": {"score": 0, "missing": True},
+                "902/555001": {"score": 9.0, "missing": False},
+                "903/555001": {"score": 8.0, "missing": False},
+                "904/555001": {"score": 10.0, "missing": False},
+                "905/555001": {"score": None, "missing": False},
+            },
+        }
+        plan = push.plan_ledger_push(
+            ledger, "C", live_snapshot=live_snap,
+            uid_map={"u_s1": "901", "u_s2": "902", "u_s3": "903", "u_s4": "904", "u_s5": "905"},
+        )
+        actions = {(a["columnKey"], a["username"]): a for a in plan["cellActions"]}
+        self.assertNotIn(("IXL:2026-12-02:KQL", "u_s1"), actions)
+        self.assertEqual(len(plan["teacherOverrides"]), 1)
+        self.assertEqual(plan["teacherOverrides"][0]["username"], "u_s1")
+        self.assertNotIn(("TI:2-1:5", "u_s4"), actions)
+        self.assertEqual(len(plan["teacherPinnedSkipped"]), 1)
+        self.assertNotIn(("TI:2-1:5", "u_s5"), actions)
+
+    def test_learned_preferences_honored_for_new_columns(self):
+        ledger = _sample_ledger()
+        ledger["columns"]["C/IXL:2026-12-02:KQL"]["category"] = None
+        ledger["columns"]["C/IXL:2026-12-02:KQL"]["maxPoints"] = None
+        ledger["preferences"] = {
+            "byKind": {"ixl_engagement": {"category": "Assignments", "maxPoints": 15}},
+            "bySection": {},
+        }
+        plan = push.plan_ledger_push(ledger, "C")
+        created = {c["columnKey"]: c for c in plan["createColumns"]}
+        self.assertEqual(created["IXL:2026-12-02:KQL"]["category"], "Assignments")
+        self.assertEqual(created["IXL:2026-12-02:KQL"]["points"], 15)
+
 
 if __name__ == "__main__":
     unittest.main()

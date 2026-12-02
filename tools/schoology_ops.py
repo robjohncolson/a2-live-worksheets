@@ -1007,6 +1007,12 @@ def set_cell_missing(
 
 def _read_column_titles(cdp: EdgeCDP) -> dict:
     """Return {columnKey: title} from row-0 aria-labels."""
+    meta = _read_column_meta(cdp)
+    return {k: v["title"] for k, v in meta.items() if v.get("title")}
+
+
+def _read_column_meta(cdp: EdgeCDP) -> dict:
+    """Return {columnKey: {title, points, category}} from row-0 aria-labels and column headers."""
     res = cdp.eval_js(
         "(function(){"
         "  var out = {};"
@@ -1016,7 +1022,29 @@ def _read_column_titles(cdp: EdgeCDP) -> dict:
         "    var al = cells[i].getAttribute('aria-label') || '';"
         "    var parts = al.split(', ');"
         "    if (k && parts.length >= 2) {"
-        "      out[k] = parts.slice(1, parts.length > 2 ? -1 : undefined).join(', ');"
+        "      var tail = parts.length > 2 ? parts[parts.length - 1] : '';"
+        "      var mPts = tail.match(/out of (\\d+(?:\\.\\d+)?)/i);"
+        "      out[k] = {"
+        "        title: parts.slice(1, parts.length > 2 ? -1 : undefined).join(', '),"
+        "        points: mPts ? parseFloat(mPts[1]) : null,"
+        "        category: null"
+        "      };"
+        "    }"
+        "  }"
+        "  var hdrs = document.querySelectorAll('[role=\"columnheader\"][data-x], [data-col-id]');"
+        "  for (var j = 0; j < hdrs.length; j++) {"
+        "    var hk = hdrs[j].getAttribute('data-x') || hdrs[j].getAttribute('data-col-id') || '';"
+        "    if (!hk) continue;"
+        "    if (!out[hk]) out[hk] = { title: hk, points: null, category: null };"
+        "    var ptsEl = hdrs[j].querySelector('.max-points, [data-max-points]');"
+        "    if (ptsEl && out[hk].points === null) {"
+        "      var pTxt = ptsEl.getAttribute('data-max-points') || ptsEl.textContent || '';"
+        "      var mp = pTxt.match(/(\\d+(?:\\.\\d+)?)/);"
+        "      if (mp) out[hk].points = parseFloat(mp[1]);"
+        "    }"
+        "    var catEl = hdrs[j].querySelector('.category-title, [data-category]');"
+        "    if (catEl && !out[hk].category) {"
+        "      out[hk].category = (catEl.getAttribute('data-category') || catEl.textContent || '').trim() || null;"
         "    }"
         "  }"
         "  return out;"
@@ -1031,9 +1059,14 @@ def snapshot_gradebook(cdp: EdgeCDP, course_id: str) -> dict:
     inject_helpers(cdp)
     students = list_students(cdp)
     cols = [c for c in list_assignments(cdp) if not c.get("isAggregate")]
-    titles = _read_column_titles(cdp)
+    meta = _read_column_meta(cdp)
     columns = [
-        {"columnKey": c["columnKey"], "title": titles.get(c["columnKey"], c["columnKey"])}
+        {
+            "columnKey": c["columnKey"],
+            "title": (meta.get(c["columnKey"]) or {}).get("title") or c["columnKey"],
+            "points": (meta.get(c["columnKey"]) or {}).get("points"),
+            "category": (meta.get(c["columnKey"]) or {}).get("category"),
+        }
         for c in cols
     ]
     cells = {}

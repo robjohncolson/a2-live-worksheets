@@ -51,6 +51,28 @@ def normalize_section(raw: str) -> str:
     return sec
 
 
+def effective_kind_rules(ledger: dict, kind: str, section: str) -> dict:
+    """Overlay active learned preferences on top of built-in category/maxPoints defaults."""
+    eff = {
+        "category": lib.ledger_assignment_category(kind),
+        "maxPoints": int(lib.ledger_assignment_points(kind)),
+    }
+    prefs = ledger.get("preferences") or {}
+    kind_patch = (prefs.get("byKind") or {}).get(kind)
+    if isinstance(kind_patch, dict):
+        if kind_patch.get("category"):
+            eff["category"] = kind_patch["category"]
+        if kind_patch.get("maxPoints") is not None:
+            eff["maxPoints"] = int(kind_patch["maxPoints"])
+    sec_patch = ((prefs.get("bySection") or {}).get(section) or {}).get(kind)
+    if isinstance(sec_patch, dict):
+        if sec_patch.get("category"):
+            eff["category"] = sec_patch["category"]
+        if sec_patch.get("maxPoints") is not None:
+            eff["maxPoints"] = int(sec_patch["maxPoints"])
+    return eff
+
+
 def plan_ledger_push(
     ledger: dict,
     section: str,
@@ -94,14 +116,15 @@ def plan_ledger_push(
             catalog=catalog,
         )
         planned_desc[ck] = desc
+        eff = effective_kind_rules(ledger, col.get("kind", "try_it"), sec)
         if existing_id:
             reuse_columns[ck] = str(existing_id)
         else:
             create_columns.append({
                 "columnKey": ck,
                 "title": col.get("title") or ck,
-                "category": col.get("category") or lib.ledger_assignment_category(col.get("kind", "try_it")),
-                "points": int(col.get("maxPoints") or lib.ledger_assignment_points(col.get("kind", "try_it"))),
+                "category": col.get("category") or eff["category"],
+                "points": int(col.get("maxPoints") or eff["maxPoints"]),
                 "dueDate": col.get("dueDate"),
                 "description": desc,
             })
@@ -109,18 +132,68 @@ def plan_ledger_push(
     cell_actions = []
     skipped = []
     blocked_lower = []
+    teacher_overrides = []
+    teacher_pinned_skipped = []
 
     for cell in sorted((ledger.get("cells") or {}).values(), key=lambda x: (x.get("columnKey", ""), x.get("username", ""))):
         if cell.get("section") != sec:
             continue
         ck = cell["columnKey"]
         username = cell["username"]
+
+        if cell.get("cleared") and not rehydrate:
+            skipped.append({"columnKey": ck, "username": username})
+            continue
+        if cell.get("teacherPinned") and not force_lower and not rehydrate:
+            teacher_pinned_skipped.append({"columnKey": ck, "username": username})
+            continue
+
         uid = str(uid_map.get(username) or username)
         target_missing = bool(cell.get("missing"))
         target_score = 0 if target_missing else float(cell.get("score") or 0)
 
         schoology_col_id = reuse_columns.get(ck)
         live_state = live_cells.get(f"{uid}/{schoology_col_id}") if (live_snapshot and schoology_col_id) else None
+
+        # 3-way live drift guard: never clobber a manual teacher edit made in Schoology after last sync
+        if live_state is not None and not rehydrate:
+            synced_score = cell.get("syncedScore")
+            synced_missing = cell.get("syncedMissing")
+            if synced_score is not None or synced_missing is not None:
+                live_score = live_state.get("score")
+                live_missing = bool(live_state.get("missing"))
+                synced_missing_bool = bool(synced_missing)
+
+                if live_missing != synced_missing_bool:
+                    live_matches_synced = False
+                elif live_missing and synced_missing_bool:
+                    live_matches_synced = True
+                elif live_score is None and synced_score is None:
+                    live_matches_synced = True
+                elif live_score is not None and synced_score is not None:
+                    live_matches_synced = abs(float(live_score) - float(synced_score)) < 1e-6
+                else:
+                    live_matches_synced = False
+
+                if target_missing != synced_missing_bool:
+                    ledger_matches_synced = False
+                elif target_missing and synced_missing_bool:
+                    ledger_matches_synced = True
+                elif synced_score is None:
+                    ledger_matches_synced = False
+                else:
+                    ledger_matches_synced = abs(float(target_score) - float(synced_score)) < 1e-6
+
+                if not live_matches_synced and ledger_matches_synced:
+                    teacher_overrides.append({
+                        "columnKey": ck,
+                        "username": username,
+                        "syncedScore": synced_score,
+                        "syncedMissing": synced_missing_bool,
+                        "liveScore": live_score,
+                        "liveMissing": live_missing,
+                    })
+                    continue
 
         if live_state is not None:
             prev_score = live_state.get("score")
@@ -185,6 +258,8 @@ def plan_ledger_push(
         "cellActions": cell_actions,
         "skippedCount": len(skipped),
         "blockedLower": blocked_lower,
+        "teacherOverrides": teacher_overrides,
+        "teacherPinnedSkipped": teacher_pinned_skipped,
         "missingLinkWarnings": missing_link_warnings,
     }
 
@@ -225,8 +300,27 @@ def apply_ledger_push(cdp, ledger: dict, section: str, *, uid_map: Optional[dict
         aid = res.get("assignment_id")
         if aid:
             created_ids[col["columnKey"]] = str(aid)
-            ledger["columns"][f"{sec}/{col['columnKey']}"]["schoologyAssignmentId"] = str(aid)
+            col_rec = ledger["columns"][f"{sec}/{col['columnKey']}"]
+            col_rec["schoologyAssignmentId"] = str(aid)
+            col_rec["syncedTitle"] = col["title"]
+            col_rec["syncedCategory"] = col["category"]
+            col_rec["syncedMaxPoints"] = col["points"]
             ops.move_assignments_into_folder(cdp, course_id, only_nids={str(aid)})
+
+    snap_col_by_id = {str(sc.get("columnKey")): sc for sc in (snap.get("columns") or [])}
+    for ck, aid in plan["reuseColumns"].items():
+        col_rec = ledger["columns"].get(f"{sec}/{ck}")
+        if not col_rec:
+            continue
+        if not col_rec.get("schoologyAssignmentId"):
+            col_rec["schoologyAssignmentId"] = str(aid)
+        sc = snap_col_by_id.get(str(aid)) or {}
+        if col_rec.get("syncedTitle") is None:
+            col_rec["syncedTitle"] = sc.get("title") or col_rec.get("title")
+        if col_rec.get("syncedCategory") is None:
+            col_rec["syncedCategory"] = sc.get("category") or col_rec.get("category")
+        if col_rec.get("syncedMaxPoints") is None:
+            col_rec["syncedMaxPoints"] = sc.get("points") if sc.get("points") is not None else col_rec.get("maxPoints")
 
     cdp.attach_url(ops.gradebook_url(course_id), wait_ms=3500)
     ops.inject_helpers(cdp)
@@ -310,6 +404,8 @@ def main(argv=None) -> int:
                 "cellActions": len(plan["cellActions"]),
                 "skippedCount": plan["skippedCount"],
                 "blockedLowerCount": len(plan["blockedLower"]),
+                "teacherOverridesCount": len(plan["teacherOverrides"]),
+                "teacherPinnedSkippedCount": len(plan["teacherPinnedSkipped"]),
                 "missingLinkWarningsCount": len(plan["missingLinkWarnings"]),
             }
         print(json.dumps({"mode": "dry-run", "sections": summary}, indent=2))
