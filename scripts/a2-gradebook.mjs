@@ -18,14 +18,13 @@ import {
   upsertColumn,
 } from '../lib/a2-gradebook-store.mjs';
 
-export function parseArgs(argv) {
-  const [command, ...rest] = argv;
+export function parseFlags(argv) {
   const flags = {};
-  for (let i = 0; i < rest.length; i++) {
-    const token = rest[i];
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
     if (!token.startsWith('--')) continue;
     const key = token.slice(2);
-    const next = rest[i + 1];
+    const next = argv[i + 1];
     if (!next || next.startsWith('--')) {
       flags[key] = true;
     } else {
@@ -33,7 +32,12 @@ export function parseArgs(argv) {
       i += 1;
     }
   }
-  return { command, flags };
+  return flags;
+}
+
+export function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  return { command, flags: parseFlags(rest) };
 }
 
 export function runCli(argv = process.argv.slice(2)) {

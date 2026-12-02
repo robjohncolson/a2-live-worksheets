@@ -210,8 +210,8 @@ Allowed enums:
 | Phase | Title | Status | Commit | Notes |
 |---|---|---|---|---|
 | Phase 0 | Plan & Gemini Web App Try-It Prompt | `[x]` Done | `0eda830` | Created `PLAN.md` and `docs/GEMINI_WEBAPP_TRYIT_PROMPT.md` |
-| Phase 1 | Policy Sync, Grok Skill, & Local Rehydration Ledger | `[x]` Done | *(pending)* | Created `.grok/skills/grading-pipeline/SKILL.md`, `lib/a2-gradebook-store.mjs`, `scripts/a2-gradebook.mjs`, `tests/a2-gradebook-store.test.js` (`AGENTS.md`/`CLAUDE.md` kept untouched per dirty-tree rule) |
-| Phase 2 | Extensive IXL Digest & Make-Up Verification Engine | `[ ]` Pending | — | — |
+| Phase 1 | Policy Sync, Grok Skill, & Local Rehydration Ledger | `[x]` Done | `7f0bfa8` | Created `.grok/skills/grading-pipeline/SKILL.md`, `lib/a2-gradebook-store.mjs`, `scripts/a2-gradebook.mjs`, `tests/a2-gradebook-store.test.js` (`AGENTS.md`/`CLAUDE.md` kept untouched per dirty-tree rule) |
+| Phase 2 | Extensive IXL Digest & Make-Up Verification Engine | `[x]` Done | *(pending)* | Created `lib/a2-ixl-digest.mjs`, `scripts/ixl-digest.mjs`, `tests/a2-ixl-digest.test.js` |
 | Phase 3 | Try-It Vision Import (Google Photos) & Local Review UI | `[ ]` Pending | — | — |
 | Phase 4 | Schoology Ops Upgrade (Missing Flag, Descriptions, Rehydrate) | `[ ]` Pending | — | Requires live Edge CDP selector check |
 | Phase 5 | LaTeX Packet Map + Bulk PDF Scan Cropper & Anonymized Export | `[ ]` Pending | — | — |
@@ -238,7 +238,7 @@ Allowed enums:
     4. Use `America/New_York` for all dates; keep all paths configurable via CLI args/temp dirs in tests so real `roster-local/` is never touched.
   - **Verification:** `npx vitest run tests/a2-gradebook-store.test.js` passes; `npm test` in `roster-server/` stays green.
 
-- [ ] **Phase 2 — Extensive IXL Digest & Make-Up Verification Engine**
+- [x] **Phase 2 — Extensive IXL Digest & Make-Up Verification Engine**
   - **Owned files:** `lib/a2-ixl-digest.mjs`, `scripts/ixl-digest.mjs`, `tests/a2-ixl-digest.test.js`.
   - **Reference assets to reuse:** `roster-server/names-match.js`, `data/ixl-algebra2-skills.json`, `data/a2-lesson-skills.json`, `data/a2-topic-assessments.json`, `tools/ixl/ixl_skill_status.py`.
   - **Tasks:**
