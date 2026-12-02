@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algebra 2 Grading &amp; Schoology Pipeline — Teacher Guide</title>
+<style>
+  :root {
+    --bg: #f6f4ee;
+    --card: #ffffff;
+    --ink: #1e1e1a;
+    --muted: #5a5950;
+    --border: #dcd8cc;
+    --accent: #184e77;
+    --accent-soft: #e8f1f8;
+    --green: #1b6b46;
+    --green-soft: #e6f4ec;
+    --amber: #945200;
+    --amber-soft: #fff4df;
+    --red: #9b2226;
+    --red-soft: #fdeaea;
+    --code-bg: #1e222a;
+    --code-ink: #f1f5f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  a { color: var(--accent); }
+  .layout {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 20px 18px 64px;
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    gap: 22px;
+    align-items: start;
+  }
+  header.hero {
+    grid-column: 1 / -1;
+    background: linear-gradient(135deg, #163a59, #1f5c78);
+    color: #fff;
+    padding: 22px 26px;
+    border-radius: 12px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+  }
+  header.hero h1 { margin: 0 0 6px; font-size: 1.65rem; }
+  header.hero p { margin: 0; opacity: 0.92; max-width: 78ch; }
+  .customizer {
+    grid-column: 1 / -1;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    align-items: end;
+    position: sticky;
+    top: 8px;
+    z-index: 20;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+  }
+  .customizer .field { display: flex; flex-direction: column; gap: 4px; }
+  .customizer label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .customizer input, .customizer select {
+    font: inherit;
+    padding: 6px 10px;
+    border: 1px solid #c5c0b2;
+    border-radius: 6px;
+    background: #fcfbf8;
+    min-width: 110px;
+  }
+  .customizer input[name="album"] { min-width: 220px; }
+  .customizer .hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+  nav.sidebar {
+    position: sticky;
+    top: 106px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+  }
+  nav.sidebar h2 { margin: 0 0 10px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  nav.sidebar a {
+    display: block;
+    padding: 7px 10px;
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--ink);
+    font-weight: 500;
+    font-size: 0.92rem;
+    margin-bottom: 2px;
+  }
+  nav.sidebar a:hover { background: var(--accent-soft); color: var(--accent); }
+  main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  section.card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 22px;
+  }
+  section.card h2 { margin: 0 0 10px; font-size: 1.28rem; color: #163a59; border-bottom: 2px solid var(--accent-soft); padding-bottom: 6px; }
+  section.card h3 { margin: 16px 0 6px; font-size: 1.02rem; color: var(--ink); }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0; }
+  .pill-box {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    background: #fcfbf8;
+  }
+  .pill-box strong { display: block; font-size: 1rem; margin-bottom: 4px; }
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-right: 4px;
+  }
+  .b-blue { background: var(--accent-soft); color: var(--accent); }
+  .b-green { background: var(--green-soft); color: var(--green); }
+  .b-amber { background: var(--amber-soft); color: var(--amber); }
+  .b-red { background: var(--red-soft); color: var(--red); }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.92rem; }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f2efe6; font-weight: 600; }
+  .cmd-wrap {
+    position: relative;
+    margin: 10px 0 14px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .cmd-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 12px;
+    background: #14171d;
+    font-size: 12px;
+    color: #9fb3c8;
+  }
+  .copy-btn {
+    background: #2b4c6f;
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .copy-btn:hover { background: #3b6998; }
+  .copy-btn.copied { background: var(--green); }
+  pre {
+    margin: 0;
+    padding: 12px 14px;
+    overflow-x: auto;
+    font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: #efece3;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  pre code { background: none; padding: 0; }
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 10px 14px;
+    border-radius: 0 8px 8px 0;
+    margin: 10px 0;
+  }
+  .callout.warn { border-left-color: var(--amber); background: var(--amber-soft); }
+  .callout.safe { border-left-color: var(--green); background: var(--green-soft); }
+  details {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    background: #faf8f2;
+    margin: 10px 0;
+  }
+  summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  .flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin: 10px 0;
+    font-size: 0.92rem;
+  }
+  .flow .step {
+    background: #f2efe6;
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-weight: 600;
+  }
+  @media (max-width: 880px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.sidebar { position: static; }
+    .customizer { position: static; }
+    .grid-3 { grid-template-columns: 1fr; }
+  }
+  @media print {
+    .customizer, nav.sidebar, .copy-btn { display: none !important; }
+    .layout { display: block; }
+    section.card { break-inside: avoid; border-color: #bbb; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <header class="hero">
+    <h1>Algebra 2 Grading &amp; Schoology Pipeline — Teacher Guide</h1>
+    <p>Your end-to-end daily workflow for Periods <strong>C</strong>, <strong>D</strong>, and <strong>G</strong>: IXL Engagement &amp; Promotion Watch, Try-Its (via Google Photos + Gemini Web App or Bulk PDF Scans), Schoology Missing Flags &amp; Rehydration, and Granular Nudges.</p>
+  </header>
+
+  <div class="customizer" aria-label="Command Customizer">
+    <div class="field">
+      <label for="cfg-section">Section</label>
+      <select id="cfg-section">
+        <option value="C" selected>Period C (M/Tu/Th)</option>
+        <option value="D">Period D (M/W/F)</option>
+        <option value="G">Period G (Tu–F)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="cfg-lesson">Lesson</label>
+      <input id="cfg-lesson" type="text" value="2-1" placeholder="2-1">
+    </div>
+    <div class="field">
+      <label for="cfg-date">Date (NY)</label>
+      <input id="cfg-date" type="text" value="2026-12-04" placeholder="YYYY-MM-DD">
+    </div>
+    <div class="field">
+      <label for="cfg-code">IXL Code</label>
+      <input id="cfg-code" type="text" value="KQL" placeholder="KQL">
+    </div>
+    <div class="field">
+      <label for="cfg-album">Google Photos Album</label>
+      <input id="cfg-album" name="album" type="text" value="A2 Period C 2-1 Try-Its">
+    </div>
+    <span class="hint">Changing these updates every command below live.</span>
+  </div>
+
+  <nav class="sidebar" aria-label="Guide Navigation">
+    <h2>Jump To</h2>
+    <a href="#policy">0. Policy &amp; Architecture</a>
+    <a href="#ixl">1. Daily IXL &amp; Digest</a>
+    <a href="#photos">2. Try-Its: Google Photos + Gemini Web</a>
+    <a href="#pdf">3. Try-Its: Bulk PDF Scan &amp; Crops</a>
+    <a href="#schoology">4. Push, Missing Flags &amp; Rehydrate</a>
+    <a href="#nudges">5. Nudges &amp; Make-Up Screenshots</a>
+    <a href="#agents">6. Multi-Agent Handoff &amp; Safety</a>
+  </nav>
+
+  <main>
+
+    <!-- 0. POLICY & ARCHITECTURE -->
+    <section class="card" id="policy">
+      <h2>0. Policy &amp; Architecture At-a-Glance</h2>
+      <div class="grid-3">
+        <div class="pill-box">
+          <span class="badge b-blue">Engagement · 10% (min 10/qtr)</span>
+          <strong>Daily IXL (10 pts)</strong>
+          Due same class day. Unsatisfactory or absent &rarr; <strong>Missing immediately (0)</strong>. Homework make-up: <strong>SmartScore &ge; 60 &rarr; 10/10</strong> after IXL verification.
+        </div>
+        <div class="pill-box">
+          <span class="badge b-green">Assignments · 40% (min 10/qtr)</span>
+          <strong>1 Column per Try-It (10 pts)</strong>
+          Due on quiz day. Graded on accuracy + depth of work. Blank &rarr; <strong>Missing (0)</strong>. Always improvable. <em>Promoted IXL</em> (low skills, explicit call): <strong>SmartScore &ge; 70 &rarr; 10/10</strong>.
+        </div>
+        <div class="pill-box">
+          <span class="badge b-amber">Assessments · 50% (min 4/qtr)</span>
+          <strong>Lesson Quiz (20) &amp; Unit Test (100)</strong>
+          Every ~5 packets = 1 Unit Test. Make-up via mapped IXL skills + screenshot &rarr; verified on IXL &rarr; <strong>full replacement</strong> up to 100%.
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>Period</th><th>Schoology Course ID</th><th>Meeting Days</th><th>IXL Missing Nudge</th><th>Try-It Missing Nudge</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>C</strong></td><td><code>8537065947</code></td><td>Mon, Tue, Thu</td><td>After next C meeting</td><td>7 days after quiz/due date</td></tr>
+          <tr><td><strong>D</strong></td><td><code>8537065922</code></td><td>Mon, Wed, Fri</td><td>After next D meeting</td><td>7 days after quiz/due date</td></tr>
+          <tr><td><strong>G</strong></td><td><code>8537065934</code></td><td>Tue, Wed, Thu, Fri</td><td>After next G meeting</td><td>7 days after quiz/due date</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout safe">
+        <strong>Two Books, Zero Lost Work:</strong> <strong>Schoology</strong> is the live book of record, while <code>roster-local/gradebook/ledger.json</code> stores every score, Missing flag, crop/photo evidence link, and nudge timestamp locally. You can snapshot Schoology anytime or <code>--rehydrate</code> Schoology from the local ledger if anything ever breaks. <strong>Grades are never lowered automatically</strong> unless you explicitly pass <code>--force-lower</code>.
+      </div>
+    </section>
+
+    <!-- 1. DAILY IXL -->
+    <section class="card" id="ixl">
+      <h2>1. Daily IXL Engagement &amp; Extensive Digest</h2>
+      <p>Paste any IXL table, CSV/TSV export, or analytics JSON into a file (or straight to an agent in chat). The digest engine matches your section roster via <code>names-match.js</code> + <code>roster-local/ixl-aliases.json</code>, never guesses ambiguous names, and outputs:</p>
+      <ul>
+        <li><strong>Grading actions:</strong> <code>PASS</code> (10/10), <code>MAKEUP_CLEARED</code> (Missing &rarr; 10/10), <code>MISSING</code> (0 + Missing flag), and <code>NEAR_CUTOFF</code> (50–59).</li>
+        <li><strong>Promotion Watch:</strong> Flags when class median &lt; 55 or &gt;40% are below 60 (recommends promoting to <code>Assignments</code> at SmartScore 70—never promotes without your explicit say-so).</li>
+        <li><strong>Diagnostics &amp; Test Impact:</strong> Score buckets, rollback/quick-quit flags, private small-group pull lists, cross-referenced Savvas Topic Assessment items at risk, and a <strong>zero-name summary snippet</strong> safe for Class Log plans.</li>
+      </ul>
+
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Run IXL Digest &amp; Commit to Local Ledger</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="node scripts/ixl-digest.mjs --input roster-local/ixl/{DATE}-{SECTION}-{CODE}.csv --code {CODE} --section {SECTION} --date {DATE} --commit"></code></pre>
+      </div>
+
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · If You Promoted This IXL to Assignments (SmartScore 70 Cutoff)</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="node scripts/ixl-digest.mjs --input roster-local/ixl/{DATE}-{SECTION}-{CODE}.csv --code {CODE} --section {SECTION} --date {DATE} --mode assignment --commit"></code></pre>
+      </div>
+    </section>
+
+    <!-- 2. GOOGLE PHOTOS + GEMINI WEB APP -->
+    <section class="card" id="photos">
+      <h2>2. Try-Its: Phone &rarr; Google Photos &rarr; Gemini Web App (Zero IDE Credits)</h2>
+      <div class="flow">
+        <span class="step">1. Snap Try-Its on Phone &amp; Add to Album</span> &rarr;
+        <span class="step">2. Generate Pre-Filled Prompt</span> &rarr;
+        <span class="step">3. Run in Gemini Web App</span> &rarr;
+        <span class="step">4. Review Flagged Items Locally</span> &rarr;
+        <span class="step">5. Commit to Ledger</span>
+      </div>
+
+      <h3>Step A — Generate your pre-filled prompt (auto-pulls TE answers from LaTeX)</h3>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Build Ready-to-Paste Prompt</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl='node scripts/build-tryit-prompt.mjs --lesson {LESSON} --section {SECTION} --date {DATE} --album "{ALBUM}"'></code></pre>
+      </div>
+      <p>Open the generated file in <code>roster-local/grading/prompts/</code>, paste it into <strong>Gemini Web App</strong> (with Google Photos connected), and save Gemini's returned <code>json</code> block to <code>roster-local/grading/inbox/{DATE}-{SECTION}-{LESSON}.json</code>.</p>
+
+      <h3>Step B — Reconcile names, inspect only exceptions in Review UI, and commit</h3>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Build Offline HTML Review Page</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="node scripts/import-tryit-grades.mjs --input roster-local/grading/inbox/{DATE}-{SECTION}-{LESSON}.json"></code></pre>
+      </div>
+      <p>Open <code>roster-local/grading/review/{LESSON}-Period{SECTION}.html</code> in your browser. Low-confidence, illegible-name, and flagged entries appear <strong>first</strong> with 1-tap <code>10 / 8 / 6 / 0 / Missing</code> overrides plus checkboxes to mark unsubmitted students Missing. Click <strong>Export Approved JSON</strong>, then run:</p>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Commit Approved Try-It Scores to Ledger</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="node scripts/import-tryit-grades.mjs --commit roster-local/grading/review/{LESSON}-{SECTION}-approved.json"></code></pre>
+      </div>
+
+      <details>
+        <summary>Need the raw Gemini Web App Master Prompt right now? Click to expand &amp; copy</summary>
+        <p>Full reference lives in <code>docs/GEMINI_WEBAPP_TRYIT_PROMPT.md</code>. Keep student Name + Try-It box visible in the photo and group one section per album.</p>
+        <div class="cmd-wrap">
+          <div class="cmd-head"><span>Gemini Web App · Quick Master Prompt</span><button class="copy-btn" type="button">Copy</button></div>
+          <pre><code data-tpl='Use my Google Photos integration to inspect every student-work photo in Album "{ALBUM}" ({DATE}), grade each student&apos;s Try-It(s) for Period {SECTION} Lesson {LESSON} on accuracy AND depth of work (0-10 rubric), and return structured JSON matching schema `a2-tryit-vision/v1`.
+
+Rubric: 10=correct+full work; 9=correct+minor notation slip; 8=strong work+1 minor error OR correct+thin work; 6-7=partial setup/major error; 3-5=minimal relevant work; 1-2=barely started; 0 (missing:true)=blank.
+Rules: Transcribe `rawName` verbatim (null + flag "illegible-name" if missing/unreadable). Never invent unseen steps (low confidence + "needs-teacher-look" if blurry/cropped). Emit 1 fenced ```json block (`schemaVersion: "a2-tryit-vision/v1"`, `captureMode: "google-photos"`, `section: "{SECTION}"`, `lesson: "{LESSON}"`, `quizDate: "{DATE}"`) + a short Markdown Quick-Check Table for flagged/low-confidence entries only.'></code></pre>
+        </div>
+      </details>
+    </section>
+
+    <!-- 3. BULK PDF SCAN + ANONYMIZED CROPS -->
+    <section class="card" id="pdf">
+      <h2>3. Try-Its: Bulk PDF Packet Scan &amp; Zero-PII Gemini Export</h2>
+      <p>When you scan an entire class stack of packets into one PDF, the LaTeX Packet Mapper finds every <code>\wspart{Try It N}</code> region and page-1 Name box, crops them into <code>roster-local/grading/evidence/</code>, and optionally exports anonymized <code>S01_TI5.png</code> files (zero student names ever leave your PC).</p>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · 1) Build LaTeX + PDF Packet Map</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="python tools/build_packet_map.py --lesson {LESSON}"></code></pre>
+      </div>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · 2) Split Bulk Scan &amp; Export Anonymized S01..SNN Crops</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="python tools/split_packet_scan.py --scan roster-local/grading/scans/{LESSON}-{SECTION}.pdf --map data/packet-maps/{LESSON}.json --section {SECTION} --date {DATE} --out-dir roster-local/grading/evidence/{LESSON}-{SECTION} --export-gemini-web roster-local/grading/exports/{LESSON}-{SECTION}"></code></pre>
+      </div>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · 3) Re-Map S01..SNN JSON Back to Real Students &amp; Review</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="node scripts/import-tryit-grades.mjs --input roster-local/grading/inbox/{DATE}-{SECTION}-{LESSON}.json --anonymize-map roster-local/grading/evidence/{LESSON}-{SECTION}/DO_NOT_UPLOAD_anonymize-map.json"></code></pre>
+      </div>
+    </section>
+
+    <!-- 4. SCHOOLOGY PUSH, MISSING FLAGS, REHYDRATE -->
+    <section class="card" id="schoology">
+      <h2>4. Schoology Push, Native Missing Flags, Descriptions &amp; Rehydration</h2>
+      <div class="callout warn">
+        <strong>First-Time Live Gate (10 seconds):</strong> Before running your very first <code>--apply</code>, have Edge signed into Schoology and run <code>--discover-dom</code> once to confirm live selectors, then always inspect <code>--dry-run</code> first.
+      </div>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Audit Quarter Minimums (Assessments 4 / Assignments 10 / Engagement 10)</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="node scripts/a2-gradebook.mjs audit-minimums --quarter Q2"></code></pre>
+      </div>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Read-Only DOM Check &amp; Dry-Run Push Preview</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="python tools/schoology_push_ledger.py --section {SECTION} --discover-dom&#10;python tools/schoology_push_ledger.py --section {SECTION} --dry-run"></code></pre>
+      </div>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Live Push (Creates Columns w/ Descriptions, Sets/Clears Missing, Writes Scores)</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="python tools/schoology_push_ledger.py --section {SECTION} --apply"></code></pre>
+      </div>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · Backup Snapshot or Full Schoology Rehydration</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="python tools/schoology_push_ledger.py --section {SECTION} --snapshot roster-local/gradebook/snapshot-{SECTION}-{DATE}.json&#10;python tools/schoology_push_ledger.py --section {SECTION} --rehydrate --dry-run"></code></pre>
+      </div>
+    </section>
+
+    <!-- 5. NUDGES & MAKEUP SCREENSHOTS -->
+    <section class="card" id="nudges">
+      <h2>5. Granular Missing-Work Nudges &amp; Make-Up Screenshot Verification</h2>
+      <ul>
+        <li><strong>Engagement IXL:</strong> eligible for nudge after that section's <strong>next class meeting</strong>.</li>
+        <li><strong>Packet Try-Its &amp; Assessments:</strong> eligible <strong>7 days</strong> after the quiz/due date.</li>
+        <li><strong>One clean message per student:</strong> bundles all eligible missing Try-Its and IXL codes together, and suppresses repeat nudges for <strong>7 days</strong>.</li>
+      </ul>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · 1) Preview Consolidated Nudges (Zero Names Printed to Console)</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="node scripts/schoology-nudges.mjs --section ALL --date {DATE}"></code></pre>
+      </div>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · 2) Dry-Run / Send Approved Nudges &amp; Log Receipts</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="python tools/schoology_messages.py --send roster-local/gradebook/nudges-{DATE}.json --dry-run&#10;python tools/schoology_messages.py --send roster-local/gradebook/nudges-{DATE}.json --sent-out roster-local/gradebook/sent-{DATE}.json&#10;node scripts/schoology-nudges.mjs --record-sent roster-local/gradebook/sent-{DATE}.json"></code></pre>
+      </div>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>PowerShell · 3) Triage Make-Up Messages &amp; Verify Against Actual IXL Scores</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code data-tpl="python tools/schoology_messages.py --triage-file roster-local/gradebook/raw-messages.json --out roster-local/gradebook/makeup-claims.json&#10;node scripts/ixl-digest.mjs --input roster-local/ixl/{DATE}-{SECTION}-{CODE}.csv --code {CODE} --section {SECTION} --date {DATE} --verify-makeups roster-local/gradebook/makeup-claims.json --commit"></code></pre>
+      </div>
+    </section>
+
+    <!-- 6. MULTI-AGENT HANDOFF & SAFETY -->
+    <section class="card" id="agents">
+      <h2>6. Multi-Agent Handoff &amp; Safety Guardrails</h2>
+      <p>Whether you are working with <strong>Antigravity Gemini</strong>, <strong>Grok Build</strong>, <strong>Grok Bot</strong>, or <strong>OpenCode DeepSeek Flash v4.1</strong>, paste this one-liner to orient any agent in seconds:</p>
+      <div class="cmd-wrap">
+        <div class="cmd-head"><span>Agent Boot Prompt</span><button class="copy-btn" type="button">Copy</button></div>
+        <pre><code>Read PLAN.md and .grok/skills/grading-pipeline/SKILL.md, check git log -n 10 --oneline, and help me run the Algebra 2 grading pipeline for Periods C, D, and G without committing roster-local/ or pushing without sign-off.</code></pre>
+      </div>
+      <ul>
+        <li><strong>Privacy:</strong> Every student name, roster CSV, IXL pull, photo crop, and <code>ledger.json</code> lives strictly inside gitignored <code>roster-local/</code>.</li>
+        <li><strong>Tests to run after any future code tweak:</strong>
+          <code>npx vitest run tests/a2-gradebook-store.test.js tests/a2-ixl-digest.test.js tests/a2-tryit-import.test.js tests/a2-nudge-queue.test.js</code> and <code>pytest tests/ -q</code>.
+        </li>
+      </ul>
+    </section>
+
+  </main>
+</div>
+
+<script>
+(function () {
+  var els = {
+    section: document.getElementById('cfg-section'),
+    lesson: document.getElementById('cfg-lesson'),
+    date: document.getElementById('cfg-date'),
+    code: document.getElementById('cfg-code'),
+    album: document.getElementById('cfg-album')
+  };
+
+  var albumManuallyEdited = false;
+  els.album.addEventListener('input', function () { albumManuallyEdited = true; renderAll(); });
+
+  function renderAll() {
+    var sec = els.section.value || 'C';
+    var lesson = (els.lesson.value || '2-1').trim();
+    var date = (els.date.value || '2026-12-04').trim();
+    var code = (els.code.value || 'KQL').trim().toUpperCase();
+    if (!albumManuallyEdited) {
+      els.album.value = 'A2 Period ' + sec + ' ' + lesson + ' Try-Its';
+    }
+    var album = els.album.value.trim();
+
+    document.querySelectorAll('code[data-tpl]').forEach(function (node) {
+      var tpl = node.getAttribute('data-tpl');
+      node.textContent = tpl
+        .replace(/\{SECTION\}/g, sec)
+        .replace(/\{LESSON\}/g, lesson)
+        .replace(/\{DATE\}/g, date)
+        .replace(/\{CODE\}/g, code)
+        .replace(/\{ALBUM\}/g, album);
+    });
+  }
+
+  [els.section, els.lesson, els.date, els.code].forEach(function (el) {
+    el.addEventListener('input', renderAll);
+    el.addEventListener('change', renderAll);
+  });
+
+  document.querySelectorAll('.copy-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var codeEl = btn.closest('.cmd-wrap').querySelector('pre code');
+      var txt = codeEl ? codeEl.textContent : '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function () { flashCopied(btn); });
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        flashCopied(btn);
+      }
+    });
+  });
+
+  function flashCopied(btn) {
+    var orig = btn.textContent;
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(function () {
+      btn.textContent = orig;
+      btn.classList.remove('copied');
+    }, 1400);
+  }
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

@@ -1,3 +1,5 @@
+> **Current Pipeline (2026-12-01):** For Periods C, D, and G daily IXL Engagement (SmartScore >= 60), optional Promoted Assignment IXL (SmartScore >= 70), Missing flags, Promotion Watch, and screenshot make-up verification, use `node scripts/ixl-digest.mjs` (see `PLAN.md` and the `grading-pipeline` skill). The older SmartScore 80+ bonus flow below is kept for reference.
+
 # IXL homework bonus (Algebra 2)
 
 IXL completion at SmartScore 80+ = 1 bonus point in the quarter's Bonus column (capped at 10).
@@ -19,3 +21,6 @@ The award is idempotent per source label; a late finisher after the pull must be
 
 ## Skill ids outside the Algebra 2 map
 `tools/ixl/skill-ids.json` holds numeric ids found via `currSkillId` in the skill page source (W42, BNH, PHD, PS2). The 2026-09-28 rule for the 1-1 quiz: SmartScore 80+ on W42, BNH and PHD replaces the 1-1 Quiz score with 20/20 (roster-local/quiz/2026-09-28-PeriodD-1-1-quiz.json); pull all three, then overwrite the quiz column for qualifiers.
+
+## Skill status at a threshold (Nov 2026 deal)
+`python -I tools/ixl/ixl_skill_status.py roster-local/ixl-topic1-<date>.json 60 M69 FM2 BW5 ZBH 2CN U5D` prints each section's SmartScores per skill, who has all six at the threshold (= 100 on the Topic 1 assessment, teacher rule 2026-11-05) and who has never opened a skill. The pull is the analytics JSON for all students (rosterClass empty), one `run` call per skill, saved as `{"rows": {code: [{fn, ln, s, q}]}}` with only the practiced rows.
