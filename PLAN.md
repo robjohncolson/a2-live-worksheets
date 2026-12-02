@@ -209,8 +209,8 @@ Allowed enums:
 ### Progress Log
 | Phase | Title | Status | Commit | Notes |
 |---|---|---|---|---|
-| Phase 0 | Plan & Gemini Web App Try-It Prompt | `[x]` Done | *(pending commit)* | Created `PLAN.md` and `docs/GEMINI_WEBAPP_TRYIT_PROMPT.md` |
-| Phase 1 | Policy Sync, Grok Skill, & Local Rehydration Ledger | `[ ]` Pending | — | — |
+| Phase 0 | Plan & Gemini Web App Try-It Prompt | `[x]` Done | `0eda830` | Created `PLAN.md` and `docs/GEMINI_WEBAPP_TRYIT_PROMPT.md` |
+| Phase 1 | Policy Sync, Grok Skill, & Local Rehydration Ledger | `[x]` Done | *(pending)* | Created `.grok/skills/grading-pipeline/SKILL.md`, `lib/a2-gradebook-store.mjs`, `scripts/a2-gradebook.mjs`, `tests/a2-gradebook-store.test.js` (`AGENTS.md`/`CLAUDE.md` kept untouched per dirty-tree rule) |
 | Phase 2 | Extensive IXL Digest & Make-Up Verification Engine | `[ ]` Pending | — | — |
 | Phase 3 | Try-It Vision Import (Google Photos) & Local Review UI | `[ ]` Pending | — | — |
 | Phase 4 | Schoology Ops Upgrade (Missing Flag, Descriptions, Rehydrate) | `[ ]` Pending | — | Requires live Edge CDP selector check |
@@ -224,7 +224,7 @@ Allowed enums:
 - [x] **Phase 0 — Plan & Gemini Web App Prompt**
   - Deliverables: `PLAN.md`, `docs/GEMINI_WEBAPP_TRYIT_PROMPT.md`.
 
-- [ ] **Phase 1 — Policy Sync, Multi-Agent Skill, & Local Rehydration Ledger**
+- [x] **Phase 1 — Policy Sync, Multi-Agent Skill, & Local Rehydration Ledger**
   - **Owned files:** `AGENTS.md`, `CLAUDE.md`, `.grok/skills/grading-pipeline/SKILL.md`, `lib/a2-gradebook-store.mjs`, `scripts/a2-gradebook.mjs`, `tests/a2-gradebook-store.test.js`.
   - **Tasks:**
     1. Sync `AGENTS.md` and `CLAUDE.md` policy text with Section 2 above (Try-It = 1 column per Try-It @ 10 pts, Promoted IXL = 70% only on explicit promotion, Missing immediately, Schoology primary + local rehydration, never lower grades).
