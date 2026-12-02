@@ -214,8 +214,8 @@ Allowed enums:
 | Phase 2 | Extensive IXL Digest & Make-Up Verification Engine | `[x]` Done | `f32095e` | Created `lib/a2-ixl-digest.mjs`, `scripts/ixl-digest.mjs`, `tests/a2-ixl-digest.test.js` |
 | Phase 3 | Try-It Vision Import (Google Photos) & Local Review UI | `[x]` Done | `4bb584a` | Created `lib/a2-tryit-import.mjs`, `scripts/build-tryit-prompt.mjs`, `scripts/import-tryit-grades.mjs`, `tests/a2-tryit-import.test.js` |
 | Phase 4 | Schoology Ops Upgrade (Missing Flag, Descriptions, Rehydrate) | `[x]` Done | `542d2d2` | Created `docs/SCHOOLOGY_DOM_NOTES.md`, `tools/schoology_push_ledger.py`, `tests/test_schoology_push_ledger.py`; upgraded `tools/schoology_sync_lib.py` & `tools/schoology_ops.py` (run `--discover-dom` before first live `--apply`) |
-| Phase 5 | LaTeX Packet Map + Bulk PDF Scan Cropper & Anonymized Export | `[x]` Done | *(pending)* | Created `tools/build_packet_map.py`, `tools/split_packet_scan.py`, `data/packet-maps/.gitkeep`, `tests/test_packet_map.py` |
-| Phase 6 | Granular Schoology Nudge & Screenshot Make-Up Triage Loop | `[ ]` Pending | — | — |
+| Phase 5 | LaTeX Packet Map + Bulk PDF Scan Cropper & Anonymized Export | `[x]` Done | `b331c22` | Created `tools/build_packet_map.py`, `tools/split_packet_scan.py`, `data/packet-maps/.gitkeep`, `tests/test_packet_map.py` |
+| Phase 6 | Granular Schoology Nudge & Screenshot Make-Up Triage Loop | `[x]` Done | *(commit below)* | Created `lib/a2-nudge-queue.mjs`, `scripts/schoology-nudges.mjs`, `tools/schoology_messages.py`, `tests/a2-nudge-queue.test.js`, `tests/test_schoology_messages.py` |
 
 ---
 
@@ -289,7 +289,7 @@ Allowed enums:
     3. Wire `scripts/import-tryit-grades.mjs` to auto-resolve anonymized `S01..SNN` IDs back to real students via `anonymize-map.json` and embed local PNG crop paths in the Review UI.
   - **Verification:** `pytest tests/test_packet_map.py` and end-to-end test on `a2_1-1_fast.tex` / `a2_2-1_fast.tex`.
 
-- [ ] **Phase 6 — Granular Schoology Nudge & Screenshot Make-Up Triage Loop**
+- [x] **Phase 6 — Granular Schoology Nudge & Screenshot Make-Up Triage Loop**
   - **Owned files:** `lib/a2-nudge-queue.mjs`, `scripts/schoology-nudges.mjs`, `tools/schoology_messages.py`, `tests/a2-nudge-queue.test.js`.
   - **Tasks:**
     1. Build `lib/a2-nudge-queue.mjs` + `scripts/schoology-nudges.mjs`:
