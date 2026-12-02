@@ -211,8 +211,8 @@ Allowed enums:
 |---|---|---|---|---|
 | Phase 0 | Plan & Gemini Web App Try-It Prompt | `[x]` Done | `0eda830` | Created `PLAN.md` and `docs/GEMINI_WEBAPP_TRYIT_PROMPT.md` |
 | Phase 1 | Policy Sync, Grok Skill, & Local Rehydration Ledger | `[x]` Done | `7f0bfa8` | Created `.grok/skills/grading-pipeline/SKILL.md`, `lib/a2-gradebook-store.mjs`, `scripts/a2-gradebook.mjs`, `tests/a2-gradebook-store.test.js` (`AGENTS.md`/`CLAUDE.md` kept untouched per dirty-tree rule) |
-| Phase 2 | Extensive IXL Digest & Make-Up Verification Engine | `[x]` Done | *(pending)* | Created `lib/a2-ixl-digest.mjs`, `scripts/ixl-digest.mjs`, `tests/a2-ixl-digest.test.js` |
-| Phase 3 | Try-It Vision Import (Google Photos) & Local Review UI | `[ ]` Pending | — | — |
+| Phase 2 | Extensive IXL Digest & Make-Up Verification Engine | `[x]` Done | `f32095e` | Created `lib/a2-ixl-digest.mjs`, `scripts/ixl-digest.mjs`, `tests/a2-ixl-digest.test.js` |
+| Phase 3 | Try-It Vision Import (Google Photos) & Local Review UI | `[x]` Done | *(pending)* | Created `lib/a2-tryit-import.mjs`, `scripts/build-tryit-prompt.mjs`, `scripts/import-tryit-grades.mjs`, `tests/a2-tryit-import.test.js` |
 | Phase 4 | Schoology Ops Upgrade (Missing Flag, Descriptions, Rehydrate) | `[ ]` Pending | — | Requires live Edge CDP selector check |
 | Phase 5 | LaTeX Packet Map + Bulk PDF Scan Cropper & Anonymized Export | `[ ]` Pending | — | — |
 | Phase 6 | Granular Schoology Nudge & Screenshot Make-Up Triage Loop | `[ ]` Pending | — | — |
@@ -255,7 +255,7 @@ Allowed enums:
     6. Support `--verify-makeups <inbox.json>` to verify student screenshot claims against actual IXL SmartScores, and `--commit` to upsert the IXL column + scores/Missing flags into `roster-local/gradebook/ledger.json`.
   - **Verification:** `npx vitest run tests/a2-ixl-digest.test.js` with synthetic fixtures and temp dirs.
 
-- [ ] **Phase 3 — Try-It Vision Import (Google Photos + Gemini Web App) & Local Teacher Review UI**
+- [x] **Phase 3 — Try-It Vision Import (Google Photos + Gemini Web App) & Local Teacher Review UI**
   - **Owned files:** `scripts/build-tryit-prompt.mjs`, `lib/a2-tryit-import.mjs`, `scripts/import-tryit-grades.mjs`, `tests/a2-tryit-import.test.js`.
   - **Tasks:**
     1. Build `scripts/build-tryit-prompt.mjs --lesson <L> --section <C|D|G> --date <YYYY-MM-DD> [--album "..."]`: reads `../Lesson_planning/a2_<L>_fast.tex` (and `data/packet-maps/<L>.json` if present) to extract Try-It prompts + TE answers (`\ans{...}{...}`, `% Teacher note:`), fills the master prompt template from `docs/GEMINI_WEBAPP_TRYIT_PROMPT.md`, and saves a ready-to-paste file to `roster-local/grading/prompts/<date>-<section>-<lesson>.md`.
