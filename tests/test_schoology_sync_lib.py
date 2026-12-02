@@ -322,5 +322,25 @@ class TestA2ItemPolicy(unittest.TestCase):
                          {"push": [key], "skip": []})
 
 
+class TestA2LedgerHelpers(unittest.TestCase):
+    def test_ledger_categories_and_points(self):
+        self.assertEqual(lib.ledger_assignment_category("ixl_engagement"), "Engagement")
+        self.assertEqual(lib.ledger_assignment_points("ixl_engagement"), 10)
+        self.assertEqual(lib.ledger_assignment_category("ixl_assignment"), "Assignments")
+        self.assertEqual(lib.ledger_assignment_points("ixl_assignment"), 10)
+        self.assertEqual(lib.ledger_assignment_category("try_it"), "Assignments")
+        self.assertEqual(lib.ledger_assignment_points("try_it"), 10)
+        self.assertEqual(lib.ledger_assignment_category("quiz"), "Assessments")
+        self.assertEqual(lib.ledger_assignment_points("quiz"), 20)
+        self.assertEqual(lib.ledger_assignment_category("topic_assessment"), "Assessments")
+        self.assertEqual(lib.ledger_assignment_points("topic_assessment"), 100)
+
+    def test_assignment_description_embeds_makeup_rules(self):
+        self.assertIn("SmartScore 60", lib.assignment_description("ixl_engagement", ixl_codes=["KQL"]))
+        self.assertIn("SmartScore 70", lib.assignment_description("ixl_assignment", ixl_codes=["URV"]))
+        self.assertIn("Try It 5", lib.assignment_description("try_it", lesson="2-1", try_it=5))
+        self.assertIn("full replacement", lib.assignment_description("quiz", lesson="2-1", ixl_codes=["KQL"]))
+
+
 if __name__ == '__main__':
     unittest.main()

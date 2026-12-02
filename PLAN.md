@@ -212,8 +212,8 @@ Allowed enums:
 | Phase 0 | Plan & Gemini Web App Try-It Prompt | `[x]` Done | `0eda830` | Created `PLAN.md` and `docs/GEMINI_WEBAPP_TRYIT_PROMPT.md` |
 | Phase 1 | Policy Sync, Grok Skill, & Local Rehydration Ledger | `[x]` Done | `7f0bfa8` | Created `.grok/skills/grading-pipeline/SKILL.md`, `lib/a2-gradebook-store.mjs`, `scripts/a2-gradebook.mjs`, `tests/a2-gradebook-store.test.js` (`AGENTS.md`/`CLAUDE.md` kept untouched per dirty-tree rule) |
 | Phase 2 | Extensive IXL Digest & Make-Up Verification Engine | `[x]` Done | `f32095e` | Created `lib/a2-ixl-digest.mjs`, `scripts/ixl-digest.mjs`, `tests/a2-ixl-digest.test.js` |
-| Phase 3 | Try-It Vision Import (Google Photos) & Local Review UI | `[x]` Done | *(pending)* | Created `lib/a2-tryit-import.mjs`, `scripts/build-tryit-prompt.mjs`, `scripts/import-tryit-grades.mjs`, `tests/a2-tryit-import.test.js` |
-| Phase 4 | Schoology Ops Upgrade (Missing Flag, Descriptions, Rehydrate) | `[ ]` Pending | — | Requires live Edge CDP selector check |
+| Phase 3 | Try-It Vision Import (Google Photos) & Local Review UI | `[x]` Done | `4bb584a` | Created `lib/a2-tryit-import.mjs`, `scripts/build-tryit-prompt.mjs`, `scripts/import-tryit-grades.mjs`, `tests/a2-tryit-import.test.js` |
+| Phase 4 | Schoology Ops Upgrade (Missing Flag, Descriptions, Rehydrate) | `[x]` Done | *(pending)* | Created `docs/SCHOOLOGY_DOM_NOTES.md`, `tools/schoology_push_ledger.py`, `tests/test_schoology_push_ledger.py`; upgraded `tools/schoology_sync_lib.py` & `tools/schoology_ops.py` (run `--discover-dom` before first live `--apply`) |
 | Phase 5 | LaTeX Packet Map + Bulk PDF Scan Cropper & Anonymized Export | `[ ]` Pending | — | — |
 | Phase 6 | Granular Schoology Nudge & Screenshot Make-Up Triage Loop | `[ ]` Pending | — | — |
 
@@ -266,7 +266,7 @@ Allowed enums:
        - `--commit <approved.json>` writes approved Try-It scores (`TI:<lesson>:<n>`) and Missing flags into `roster-local/gradebook/ledger.json` (preserving `photoRef` in `evidence[]` and respecting the never-lower-grade guard).
   - **Verification:** `npx vitest run tests/a2-tryit-import.test.js`.
 
-- [ ] **Phase 4 — Schoology Ops Upgrade (Auto-Descriptions, Native Missing Flag, Snapshot & Rehydrate)**
+- [x] **Phase 4 — Schoology Ops Upgrade (Auto-Descriptions, Native Missing Flag, Snapshot & Rehydrate)**
   - **Live Prerequisite Gate (Do First):** Using a signed-in Edge CDP session (`tools/cdp/edge.py`), inspect live Schoology DOM selectors for:
     1. Add Assignment form description box (`textarea[name="description"]` vs. TinyMCE iframe).
     2. Gradebook cell **Missing** exception toggle (orange hexagon icon/button selector and ARIA/DOM persistence signal).

@@ -1,0 +1,302 @@
+"""schoology_push_ledger.py -- Push or rehydrate local gradebook ledger to Schoology.
+
+Defaults strictly to --dry-run. Live writes require --apply.
+ASCII only. LF line endings.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, timedelta
+from typing import Optional
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(SCRIPT_DIR)
+DEFAULT_LEDGER_PATH = os.path.join(REPO_ROOT, "roster-local", "gradebook", "ledger.json")
+
+sys.path.insert(0, SCRIPT_DIR)
+import schoology_sync_lib as lib  # noqa: E402
+import schoology_ops as ops  # noqa: E402
+
+SECTION_TO_COURSE_ID = {
+    "C": "8537065947",
+    "D": "8537065922",
+    "G": "8537065934",
+}
+
+
+def _eastern_offset_hours(utc_dt: datetime) -> int:
+    def nth_sunday(month: int, n: int) -> datetime:
+        first = datetime(utc_dt.year, month, 1)
+        first_sun = first + timedelta(days=(6 - first.weekday()) % 7)
+        return first_sun + timedelta(days=7 * (n - 1))
+    start = nth_sunday(3, 2).replace(hour=7)
+    end = nth_sunday(11, 1).replace(hour=6)
+    return -4 if start <= utc_dt < end else -5
+
+
+def now_ny_iso() -> str:
+    now_utc = datetime.utcnow()
+    off = _eastern_offset_hours(now_utc)
+    local_dt = now_utc + timedelta(hours=off)
+    return f"{local_dt.strftime('%Y-%m-%dT%H:%M:%S')}{off:+03d}:00"
+
+
+def normalize_section(raw: str) -> str:
+    sec = str(raw or "").strip().upper().replace("PERIOD", "").strip()
+    if sec not in SECTION_TO_COURSE_ID:
+        raise ValueError(f"Invalid section {raw!r}; expected C, D, or G")
+    return sec
+
+
+def plan_ledger_push(
+    ledger: dict,
+    section: str,
+    *,
+    live_snapshot: Optional[dict] = None,
+    uid_map: Optional[dict] = None,
+    force_lower: bool = False,
+    rehydrate: bool = False,
+) -> dict:
+    """Compute idempotent Schoology column creations and cell grade/missing actions."""
+    sec = normalize_section(section)
+    uid_map = uid_map or {}
+    columns = [
+        c for c in (ledger.get("columns") or {}).values()
+        if c.get("section") == sec
+    ]
+    columns.sort(key=lambda c: (c.get("dueDate") or "", c.get("columnKey") or ""))
+
+    live_by_title = {}
+    live_cells = {}
+    if live_snapshot:
+        for lc in live_snapshot.get("columns") or []:
+            live_by_title[lc.get("title")] = lc.get("columnKey")
+        live_cells = live_snapshot.get("cells") or {}
+
+    create_columns = []
+    reuse_columns = {}
+    for col in columns:
+        ck = col["columnKey"]
+        existing_id = col.get("schoologyAssignmentId") or live_by_title.get(col.get("title"))
+        if existing_id:
+            reuse_columns[ck] = str(existing_id)
+        else:
+            desc = col.get("description") or lib.assignment_description(
+                col.get("kind", "try_it"),
+                title=col.get("title", ""),
+                lesson=col.get("lesson") or "",
+                try_it=col.get("tryIt"),
+                ixl_codes=col.get("ixlCodes"),
+            )
+            create_columns.append({
+                "columnKey": ck,
+                "title": col.get("title") or ck,
+                "category": col.get("category") or lib.ledger_assignment_category(col.get("kind", "try_it")),
+                "points": int(col.get("maxPoints") or lib.ledger_assignment_points(col.get("kind", "try_it"))),
+                "dueDate": col.get("dueDate"),
+                "description": desc,
+            })
+
+    cell_actions = []
+    skipped = []
+    blocked_lower = []
+
+    for cell in sorted((ledger.get("cells") or {}).values(), key=lambda x: (x.get("columnKey", ""), x.get("username", ""))):
+        if cell.get("section") != sec:
+            continue
+        ck = cell["columnKey"]
+        username = cell["username"]
+        uid = str(uid_map.get(username) or username)
+        target_missing = bool(cell.get("missing"))
+        target_score = 0 if target_missing else float(cell.get("score") or 0)
+
+        schoology_col_id = reuse_columns.get(ck)
+        live_state = live_cells.get(f"{uid}/{schoology_col_id}") if (live_snapshot and schoology_col_id) else None
+
+        if live_state is not None:
+            prev_score = live_state.get("score")
+            prev_missing = bool(live_state.get("missing"))
+        elif rehydrate:
+            prev_score = None
+            prev_missing = None
+        else:
+            prev_score = cell.get("syncedScore")
+            prev_missing = cell.get("syncedMissing")
+
+        if (live_state is not None or not rehydrate) and prev_score == target_score and prev_missing == target_missing:
+            skipped.append({"columnKey": ck, "username": username})
+            continue
+
+        # Never-lower-grade guard against live/synced numeric scores
+        if not force_lower and prev_score is not None and not prev_missing:
+            if (target_missing and float(prev_score) > 0) or (not target_missing and target_score < float(prev_score)):
+                blocked_lower.append({
+                    "columnKey": ck,
+                    "username": username,
+                    "existingScore": prev_score,
+                    "targetScore": target_score,
+                    "targetMissing": target_missing,
+                })
+                continue
+
+        cell_actions.append({
+            "columnKey": ck,
+            "username": username,
+            "schoologyUid": uid,
+            "schoologyColumnId": schoology_col_id,
+            "targetScore": target_score,
+            "targetMissing": target_missing,
+            "clearMissingFirst": bool(prev_missing) and not target_missing,
+        })
+
+    return {
+        "section": sec,
+        "courseId": SECTION_TO_COURSE_ID[sec],
+        "createColumns": create_columns,
+        "reuseColumns": reuse_columns,
+        "cellActions": cell_actions,
+        "skippedCount": len(skipped),
+        "blockedLower": blocked_lower,
+    }
+
+
+def apply_ledger_push(cdp, ledger: dict, section: str, *, uid_map: Optional[dict] = None,
+                      force_lower: bool = False, rehydrate: bool = False) -> dict:
+    """Execute planned column creations, Missing toggles, and grade writes via Edge CDP."""
+    sec = normalize_section(section)
+    course_id = SECTION_TO_COURSE_ID[sec]
+    snap = ops.snapshot_gradebook(cdp, course_id)
+    plan = plan_ledger_push(ledger, sec, live_snapshot=snap, uid_map=uid_map, force_lower=force_lower, rehydrate=rehydrate)
+
+    cats = ops.list_categories(cdp, course_id)
+    mps = ops.list_marking_periods(cdp, course_id)
+    students_by_uid = {str(s.get("studentId")): s for s in snap.get("students") or []}
+
+    created_ids = {}
+    errors = []
+    for col in plan["createColumns"]:
+        cat_id = cats.get(col["category"])
+        mp_id = lib.marking_period_for_date(col["dueDate"], mps) if col["dueDate"] else None
+        if not cat_id or not mp_id:
+            errors.append(f"Missing category or marking period for {col['columnKey']}")
+            continue
+        res = ops.add_assignment(
+            cdp,
+            course_id,
+            title=col["title"],
+            points=col["points"],
+            category_id=cat_id,
+            grading_period_id=mp_id,
+            due_date=col["dueDate"],
+            description=col["description"],
+        )
+        if not res.get("ok"):
+            errors.append(f"Failed creating {col['columnKey']}: {res.get('error')}")
+            continue
+        aid = res.get("assignment_id")
+        if aid:
+            created_ids[col["columnKey"]] = str(aid)
+            ledger["columns"][f"{sec}/{col['columnKey']}"]["schoologyAssignmentId"] = str(aid)
+            ops.move_assignments_into_folder(cdp, course_id, only_nids={str(aid)})
+
+    cdp.attach_url(ops.gradebook_url(course_id), wait_ms=3500)
+    ops.inject_helpers(cdp)
+
+    pushed = 0
+    for act in plan["cellActions"]:
+        col_id = act["schoologyColumnId"] or created_ids.get(act["columnKey"]) or ops.find_assignment_id_by_title(
+            cdp, ledger["columns"][f"{sec}/{act['columnKey']}"]["title"]
+        )
+        stu = students_by_uid.get(act["schoologyUid"])
+        if not col_id or not stu or stu.get("rowIndex") is None:
+            errors.append(f"Unmapped cell {act['columnKey']} / {act['username']}")
+            continue
+        row_idx = int(stu["rowIndex"])
+        if act["targetMissing"]:
+            mres = ops.set_cell_missing(cdp, str(col_id), row_idx, missing=True)
+            if not mres.get("ok"):
+                errors.append(f"Missing failed for {act['columnKey']}: {mres.get('error')}")
+                continue
+        else:
+            if act["clearMissingFirst"]:
+                ops.set_cell_missing(cdp, str(col_id), row_idx, missing=False)
+            wres = ops.write_grade_to_cell(cdp, str(col_id), row_idx, act["targetScore"])
+            if not wres.get("ok"):
+                errors.append(f"Write failed for {act['columnKey']}: {wres.get('error')}")
+                continue
+
+        cell_rec = ledger["cells"][f"{sec}/{act['columnKey']}/{act['username']}"]
+        cell_rec["syncedScore"] = act["targetScore"]
+        cell_rec["syncedMissing"] = act["targetMissing"]
+        pushed += 1
+
+    return {"ok": not errors, "pushed": pushed, "created": len(created_ids), "errors": errors, "timestamp": now_ny_iso()}
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="Push or rehydrate A2 local ledger to Schoology.")
+    p.add_argument("--section", default="C", help="C, D, G, or ALL")
+    p.add_argument("--ledger", default=DEFAULT_LEDGER_PATH)
+    p.add_argument("--uid-map", default=None, help="JSON {username: schoologyUid}")
+    p.add_argument("--dry-run", action="store_true", help="Default mode: print plan without touching Schoology.")
+    p.add_argument("--apply", action="store_true", help="Actually execute CDP writes against Schoology.")
+    p.add_argument("--snapshot", default=None, help="Read live Schoology gradebook and save snapshot JSON.")
+    p.add_argument("--rehydrate", action="store_true", help="Compare against live snapshot and rehydrate all differing cells.")
+    p.add_argument("--force-lower", action="store_true", help="Allow lowering an existing Schoology score.")
+    p.add_argument("--discover-dom", action="store_true", help="Read-only DOM selector check on live Edge.")
+    args = p.parse_args(argv)
+
+    sections = ["C", "D", "G"] if str(args.section).upper() == "ALL" else [normalize_section(args.section)]
+    uid_map = json.load(open(args.uid_map, encoding="utf-8")) if args.uid_map and os.path.exists(args.uid_map) else {}
+
+    if args.discover_dom:
+        cdp = ops.connect()
+        for sec in sections:
+            print(json.dumps(ops.discover_dom_selectors(cdp, SECTION_TO_COURSE_ID[sec]), indent=2))
+        return 0
+
+    if args.snapshot:
+        cdp = ops.connect()
+        out = {sec: ops.snapshot_gradebook(cdp, SECTION_TO_COURSE_ID[sec]) for sec in sections}
+        os.makedirs(os.path.dirname(os.path.abspath(args.snapshot)), exist_ok=True)
+        with open(args.snapshot, "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=2)
+        print(json.dumps({"ok": True, "snapshot": args.snapshot, "sections": sections}))
+        return 0
+
+    if not os.path.exists(args.ledger):
+        print(json.dumps({"ok": False, "error": f"Ledger not found: {args.ledger}"}))
+        return 2
+
+    with open(args.ledger, "r", encoding="utf-8") as f:
+        ledger = json.load(f)
+
+    if not args.apply:
+        summary = {}
+        for sec in sections:
+            plan = plan_ledger_push(ledger, sec, uid_map=uid_map, force_lower=args.force_lower, rehydrate=args.rehydrate)
+            summary[sec] = {
+                "createColumns": len(plan["createColumns"]),
+                "reuseColumns": len(plan["reuseColumns"]),
+                "cellActions": len(plan["cellActions"]),
+                "skippedCount": plan["skippedCount"],
+                "blockedLowerCount": len(plan["blockedLower"]),
+            }
+        print(json.dumps({"mode": "dry-run", "sections": summary}, indent=2))
+        return 0
+
+    cdp = ops.connect()
+    results = {}
+    for sec in sections:
+        results[sec] = apply_ledger_push(cdp, ledger, sec, uid_map=uid_map, force_lower=args.force_lower, rehydrate=args.rehydrate)
+    with open(args.ledger, "w", encoding="utf-8") as f:
+        json.dump(ledger, f, indent=2)
+    print(json.dumps({"mode": "apply", "results": results}, indent=2))
+    return 0 if all(r["ok"] for r in results.values()) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -418,6 +418,7 @@ def add_assignment(
     category_id: str,
     grading_period_id: str,
     due_date: Optional[str] = None,
+    description: Optional[str] = None,
     publish_scores: bool = True,
     sync_to_sis: bool = True,
 ) -> dict:
@@ -499,6 +500,17 @@ def add_assignment(
     _set_input("max_points", str(points))
     _set_select("grading_category_id", category_id)
     _set_select("grading_period_id", grading_period_id)
+    if description is not None:
+        _set_input("description", description)
+        cdp.eval_js(
+            "(function(){"
+            "  if (window.tinyMCE && typeof window.tinyMCE.get === 'function') {"
+            "    var ed = window.tinyMCE.get('edit-description');"
+            f"    if (ed) {{ ed.setContent({json.dumps(description)}); if (ed.save) ed.save(); }}"
+            "    if (window.tinyMCE.triggerSave) window.tinyMCE.triggerSave();"
+            "  }"
+            "})()"
+        )
     if due_date:
         # Schoology's datepicker expects m/dd/y (e.g. 5/15/26), NOT ISO --
         # submitting an ISO YYYY-MM-DD value yields "Field Due date is invalid".
@@ -893,3 +905,172 @@ def move_assignments_into_folder(cdp: EdgeCDP, course_id: str, title: str = ASSI
         else:
             errors.append(result["error"])
     return {"ok": not errors, "folder_id": folder_id, "moved": moved, "errors": errors}
+
+
+# --------------------------------------------------------------------------- #
+# Missing-flag & gradebook snapshot (Phase 4 A2 ledger support)               #
+# --------------------------------------------------------------------------- #
+
+def read_cell_state(cdp: EdgeCDP, column_key: str, row_index: int) -> dict:
+    """Read both numeric score and Schoology Missing exception state for one cell."""
+    selector = find_cell_selector(cdp, column_key, row_index)
+    if not selector:
+        return {"score": None, "missing": False}
+    raw = cdp.eval_js(
+        "(function(){"
+        f"  var c = document.querySelector({json.dumps(selector)});"
+        "  if (!c) return null;"
+        "  var inp = c.querySelector('input.grader-edit-input');"
+        "  var aria = c.getAttribute('aria-label') || '';"
+        "  var cls = c.className || '';"
+        "  var hasMissingNode = !!c.querySelector('.missing, .exception-icon-missing');"
+        "  return { val: inp ? inp.value : null, aria: aria, cls: cls, hasMissingNode: hasMissingNode };"
+        "})()"
+    )
+    if not isinstance(raw, dict):
+        return {"score": None, "missing": False}
+    score = None
+    try:
+        v = float(raw.get("val"))
+        if math.isfinite(v):
+            score = v
+    except (TypeError, ValueError):
+        score = None
+    cls_str = str(raw.get("cls") or "").lower()
+    aria_str = str(raw.get("aria") or "").lower()
+    is_missing = (
+        "missing" in cls_str
+        or "missing" in aria_str
+        or bool(raw.get("hasMissingNode"))
+    )
+    return {"score": score, "missing": is_missing}
+
+
+def set_cell_missing(
+    cdp: EdgeCDP,
+    column_key: str,
+    row_index: int,
+    missing: bool = True,
+) -> dict:
+    """Toggle Schoology's native Missing exception flag on one gradebook cell."""
+    selector = find_cell_selector(cdp, column_key, row_index)
+    if not selector:
+        return {"ok": False, "missing": False, "changed": False, "error": "invalid cell selector"}
+
+    current = read_cell_state(cdp, column_key, row_index)
+    if current["missing"] == bool(missing):
+        return {"ok": True, "missing": bool(missing), "changed": False, "error": None}
+
+    try:
+        cdp.send("Page.bringToFront", {})
+        cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": True})
+    except Exception:  # noqa: BLE001
+        pass
+
+    opened = cdp.eval_js(
+        "(function(){"
+        f"  var c = document.querySelector({json.dumps(selector)});"
+        "  if (!c) return false;"
+        "  c.scrollIntoView({block:'center', inline:'center'});"
+        "  var trig = c.querySelector('.exception, .exception-trigger, button[aria-label*=\"exception\" i], [class*=\"exception\"]');"
+        "  if (trig) { trig.click(); return true; }"
+        "  var inp = c.querySelector('input.grader-edit-input');"
+        "  if (inp) { inp.focus(); return true; }"
+        "  return false;"
+        "})()"
+    )
+    if not opened:
+        return {"ok": False, "missing": current["missing"], "changed": False, "error": "could not open cell exception menu"}
+
+    time.sleep(0.35)
+    clicked_reason = cdp.eval_js(
+        "(function(){"
+        "  var btns = document.querySelectorAll('.exception-popover__reason-button, .exception-popover button, [role=\"menuitem\"]');"
+        "  for (var i = 0; i < btns.length; i++) {"
+        "    var txt = (btns[i].textContent || '').trim().toLowerCase();"
+        "    if (txt.indexOf('missing') !== -1) { btns[i].click(); return true; }"
+        "  }"
+        "  return false;"
+        "})()"
+    )
+    if not clicked_reason:
+        return {"ok": False, "missing": current["missing"], "changed": False, "error": "Missing exception button not found in popover"}
+
+    for _ in range(6):
+        time.sleep(0.4)
+        after = read_cell_state(cdp, column_key, row_index)
+        if after["missing"] == bool(missing):
+            return {"ok": True, "missing": bool(missing), "changed": True, "error": None}
+
+    return {"ok": False, "missing": current["missing"], "changed": False, "error": "Missing state did not persist"}
+
+
+def _read_column_titles(cdp: EdgeCDP) -> dict:
+    """Return {columnKey: title} from row-0 aria-labels."""
+    res = cdp.eval_js(
+        "(function(){"
+        "  var out = {};"
+        "  var cells = document.querySelectorAll('[role=\"gridcell\"][data-y=\"0\"][data-x]');"
+        "  for (var i = 0; i < cells.length; i++) {"
+        "    var k = cells[i].getAttribute('data-x') || '';"
+        "    var al = cells[i].getAttribute('aria-label') || '';"
+        "    var parts = al.split(', ');"
+        "    if (k && parts.length >= 2) {"
+        "      out[k] = parts.slice(1, parts.length > 2 ? -1 : undefined).join(', ');"
+        "    }"
+        "  }"
+        "  return out;"
+        "})()"
+    )
+    return res or {}
+
+
+def snapshot_gradebook(cdp: EdgeCDP, course_id: str) -> dict:
+    """Capture live students, assignment columns, and cell states from a Schoology course."""
+    cdp.attach_url(gradebook_url(course_id), wait_ms=3500)
+    inject_helpers(cdp)
+    students = list_students(cdp)
+    cols = [c for c in list_assignments(cdp) if not c.get("isAggregate")]
+    titles = _read_column_titles(cdp)
+    columns = [
+        {"columnKey": c["columnKey"], "title": titles.get(c["columnKey"], c["columnKey"])}
+        for c in cols
+    ]
+    cells = {}
+    for col in columns:
+        ck = col["columnKey"]
+        for stu in students:
+            if stu.get("rowIndex") is None:
+                continue
+            cells[f"{stu['studentId']}/{ck}"] = read_cell_state(cdp, ck, int(stu["rowIndex"]))
+    return {"courseId": str(course_id), "students": students, "columns": columns, "cells": cells}
+
+
+def discover_dom_selectors(cdp: EdgeCDP, course_id: str) -> dict:
+    """Read-only diagnostic probe for live Schoology Add Assignment & Gradebook selectors."""
+    cdp.attach_url(add_assignment_url(course_id), wait_ms=3000)
+    inject_helpers(cdp)
+    add_probe = cdp.eval_js(
+        "(function(){"
+        "  return {"
+        "    hasForm: !!document.querySelector('form#s-grade-item-add-form'),"
+        "    hasDescTextarea: !!document.querySelector('textarea[name=\"description\"]'),"
+        "    hasTinyMce: !!(window.tinyMCE && window.tinyMCE.get && window.tinyMCE.get('edit-description'))"
+        "  };"
+        "})()"
+    ) or {}
+    cdp.attach_url(gradebook_url(course_id), wait_ms=3500)
+    inject_helpers(cdp)
+    gb_probe = cdp.eval_js(
+        "(function(){"
+        "  var cell = document.querySelector('[role=\"gridcell\"][data-y=\"0\"][data-x]:not(.grader-grid-cell-type-none)');"
+        "  return {"
+        "    loginState: window.SchoologyDomHelpers.detectLoginState(document),"
+        "    studentCount: window.SchoologyDomHelpers.listStudents(document).length,"
+        "    hasExceptionTrigger: !!(cell && cell.querySelector('.exception, [class*=\"exception\"]')),"
+        "    hasSendMsgButton: !!document.querySelector('[aria-label=\"Send message\"]')"
+        "  };"
+        "})()"
+    ) or {}
+    return {"courseId": str(course_id), "addForm": add_probe, "gradebook": gb_probe}
+

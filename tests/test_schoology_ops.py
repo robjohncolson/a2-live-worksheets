@@ -362,5 +362,62 @@ class TestWriteOverride(unittest.TestCase):
         self.assertEqual(calls, [("overall_override", 4, 88)])
 
 
+class _MissingFakeCDP(FakeCDP):
+    def __init__(self, initial_missing=False, initial_score="8"):
+        super().__init__()
+        self.missing = initial_missing
+        self.score = initial_score
+        self.sent = []
+        self.tinymce_called = False
+
+    def send(self, method, params):
+        self.sent.append((method, params))
+
+    def eval_js(self, expr):
+        if "findCellSelector" in expr:
+            return json.dumps("#grader-grid-cell-9001-0")
+        if "tinyMCE" in expr:
+            self.tinymce_called = True
+            return None
+        if "hasMissingNode" in expr:
+            return {
+                "val": self.score,
+                "aria": "Sample, Col, Missing" if self.missing else "Sample, Col, 8 out of 10",
+                "cls": "missing" if self.missing else "",
+                "hasMissingNode": self.missing,
+            }
+        if "exception-trigger" in expr:
+            return True
+        if "exception-popover__reason-button" in expr:
+            self.missing = not self.missing
+            return True
+        return super().eval_js(expr)
+
+
+class TestPhase4DescriptionsAndMissing(unittest.TestCase):
+    def test_add_assignment_sets_description_when_provided(self):
+        fake = _MissingFakeCDP()
+        fake.wfr_result = {"body": json.dumps({"assignment_nid": "42"})}
+        res = ops.add_assignment(
+            fake, "123", title="2-1 Try It 5", category_id="c", grading_period_id="g",
+            description="Complete Try It 5 with full work."
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(fake.form_values.get("description"), "Complete Try It 5 with full work.")
+        self.assertTrue(fake.tinymce_called)
+
+    def test_read_and_toggle_missing_flag(self):
+        fake = _MissingFakeCDP(initial_missing=False, initial_score="")
+        with mock.patch.object(ops.time, "sleep"):
+            r1 = ops.set_cell_missing(fake, "9001", 0, missing=True)
+            self.assertEqual(r1, {"ok": True, "missing": True, "changed": True, "error": None})
+            # Idempotent repeat does not toggle again
+            r2 = ops.set_cell_missing(fake, "9001", 0, missing=True)
+            self.assertEqual(r2, {"ok": True, "missing": True, "changed": False, "error": None})
+            # Clear Missing
+            r3 = ops.set_cell_missing(fake, "9001", 0, missing=False)
+            self.assertEqual(r3, {"ok": True, "missing": False, "changed": True, "error": None})
+
+
 if __name__ == "__main__":
     unittest.main()
