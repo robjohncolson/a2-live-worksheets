@@ -651,11 +651,12 @@ def delete_assignment(cdp: EdgeCDP, nid: str, *, course_id: Optional[str] = None
     assignment is a no-op, so the retry is safe.
     """
     for _ in range(3):
-        cdp.attach_url(f"{SCHOOLOGY_BASE}/assignment/delete/{nid}", wait_ms=3000)
+        # Foreground BEFORE navigating (proven order in Gradebook's working a2-convert.py
+        # do_delete_nid) and again once the confirm form has loaded.
+        _bring_page_to_front(cdp)
+        cdp.attach_url(f"{SCHOOLOGY_BASE}/assignment/delete/{nid}", wait_ms=3500)
         if not cdp.eval_js("!!document.querySelector('form#s-grade-item-delete-form')"):
             return {"ok": True, "error": None}  # gone (deleted, or never existed)
-        # Trusted clicks are dropped on a hidden page: foreground first (every attempt, since the
-        # navigation above can leave the tab in the background again).
         _bring_page_to_front(cdp)
         # Coordinate click (NOT a JS .click()): the Drupal delete-confirm form
         # does not submit on el.click() (verified 2026-05-31), unlike the add
@@ -664,24 +665,37 @@ def delete_assignment(cdp: EdgeCDP, nid: str, *, course_id: Optional[str] = None
             "(function(){var el=document.querySelector('input#edit-submit');"
             "if(el)el.scrollIntoView({block:'center',inline:'center'});})()"
         )
-        time.sleep(0.3)
+        time.sleep(0.5)
         rect = cdp.eval_js(
             "(function(){var el=document.querySelector('input#edit-submit');"
             "if(!el)return null;var r=el.getBoundingClientRect();"
             "return {x:r.left+r.width/2,y:r.top+r.height/2};})()"
         )
         if rect:
+            # Hover first: without a real mouseMoved over the button the confirm click is dropped
+            # (Gradebook's working do_delete_nid does the same, then waits 0.3 s before clicking).
+            try:
+                cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": rect["x"], "y": rect["y"]})
+            except Exception:  # noqa: BLE001 -- best effort; verification below is the real gate
+                pass
+            time.sleep(0.3)
             cdp.click(int(rect["x"]), int(rect["y"]))
-            time.sleep(2.5)
+            time.sleep(3.0)
 
-    # Final verify. Prefer gradebook truth when we have the course + title: the
-    # column is gone iff find_assignment_id_by_title returns None. (The
-    # confirm-form check below is a known false-negative -- see the docstring.)
-    if course_id and title:
+    # Final verify. Prefer gradebook truth when we have the course: the column is gone iff its NID
+    # no longer appears in a column header (nid is exact -- a same-titled replacement column, as in
+    # the grade-only -> assignment conversion, must not read as "still present"). If no nids can be
+    # read, fall back to the title (find_assignment_id_by_title). The confirm-form check below is a
+    # known false-negative -- see the docstring.
+    if course_id and (title or nid):
         for _ in range(3):
             cdp.attach_url(gradebook_url(course_id), wait_ms=4000)
             inject_helpers(cdp)
-            if find_assignment_id_by_title(cdp, title) is None:
+            live_nids = {str(m.get("nid")) for m in (_read_column_meta(cdp) or {}).values() if m.get("nid")}
+            if live_nids:
+                if str(nid) not in live_nids:
+                    return {"ok": True, "error": None}
+            elif not title or find_assignment_id_by_title(cdp, title) is None:
                 return {"ok": True, "error": None}
             time.sleep(0.5)
         return {"ok": False, "error": "assignment still present in gradebook after delete retries"}
@@ -1169,6 +1183,8 @@ def _read_column_meta(cdp: EdgeCDP) -> dict:
         "  return out;"
         "})()"
     ) or {}
+    if not isinstance(res, dict):
+        res = {}
     meta = {}
     for k, raw in res.items():
         parsed = parse_cell_aria_label(raw.get("aria"))

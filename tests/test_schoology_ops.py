@@ -363,6 +363,53 @@ class TestDeleteVerify(unittest.TestCase):
         first_front = next(i for i, (kind, m) in enumerate(events) if m == "Page.bringToFront")
         self.assertLess(first_front, first_click)
 
+    def test_hovers_the_button_with_a_mouse_move_before_the_confirm_click(self):
+        # Gradebook's working do_delete_nid: bringToFront + focus emulation BEFORE navigating, then
+        # Input.dispatchMouseEvent mouseMoved over the button, then the coordinate click. Without
+        # the hover the confirm click silently does nothing.
+        events = []
+
+        class Recording(FakeCDP):
+            def attach_url(self, url, wait_ms=0):
+                events.append(("attach", url))
+                super().attach_url(url, wait_ms)
+
+            def send(self, method, params=None, timeout=30.0):
+                events.append(("send", method, dict(params or {})))
+                return {}
+
+            def click(self, x, y):
+                events.append(("click", x, y))
+                super().click(x, y)
+
+        fake = Recording(delete_form_present=True, title_lookup=None)
+        ops.delete_assignment(fake, "555")
+        kinds = [e[0] for e in events]
+        first_attach = kinds.index("attach")
+        # foreground precedes the first navigation
+        self.assertIn(("send", "Page.bringToFront", {}), events[:first_attach])
+        self.assertIn(("send", "Emulation.setFocusEmulationEnabled", {"enabled": True}), events[:first_attach])
+        first_click = kinds.index("click")
+        move = next(i for i, e in enumerate(events)
+                    if e[0] == "send" and e[1] == "Input.dispatchMouseEvent")
+        self.assertLess(move, first_click)
+        self.assertEqual(events[move][2], {"type": "mouseMoved", "x": 10, "y": 10})
+        self.assertEqual(events[first_click][1:], (10, 10))
+
+    def test_verifies_by_nid_so_a_same_titled_replacement_is_not_mistaken_for_the_old_column(self):
+        # Grade-only -> assignment conversion recreates the column with the SAME title; the title
+        # lookup would find the replacement and report the delete failed.
+        fake = FakeCDP(delete_form_present=True, title_lookup="col-7")
+        with mock.patch.object(ops, "_read_column_meta", return_value={"7": {"title": "T", "nid": "999"}}):
+            res = ops.delete_assignment(fake, "555", course_id="123", title="T")
+        self.assertEqual(res, {"ok": True, "error": None})
+
+    def test_nid_still_in_the_grid_means_not_deleted(self):
+        fake = FakeCDP(delete_form_present=True, title_lookup=None)
+        with mock.patch.object(ops, "_read_column_meta", return_value={"7": {"title": "T", "nid": "555"}}):
+            res = ops.delete_assignment(fake, "555", course_id="123", title="T")
+        self.assertFalse(res["ok"])
+
     def test_foreground_failure_is_non_fatal(self):
         class Broken(FakeCDP):
             def send(self, *a, **k):
