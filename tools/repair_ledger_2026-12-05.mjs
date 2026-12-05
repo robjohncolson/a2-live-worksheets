@@ -9,8 +9,11 @@
 //   1. title / syncedTitle carrying a leaked ", <grade> out of N points[, Missing]" tail -> stripped
 //   2. maxPoints / syncedMaxPoints that disagree with the N recovered from that tail
 //      (e.g. a 3-point column stored as 100 because the importer fell back to the kind default)
+//   3. the same leaked ", <grade> out of N points" fragment inside the LOCAL description text (the
+//      description was built from the leaky title). Only that fragment is removed; the rest of the
+//      description is untouched. This edits the ledger copy only -- it does not touch Schoology.
 // What it only REPORTS (never changes): duplicate schoologyNid, duplicate grid index per section,
-//   columns without a schoologyNid, descriptions carrying the leaked tail.
+//   columns without a schoologyNid.
 //
 // Safety: --apply first copies the ledger to <dir>/ledger.backup-2026-12-05-pre-repair.json using an
 // exclusive create and REFUSES (exit 2, nothing written) if that backup already exists. The diff
@@ -20,6 +23,13 @@ import { copyFileSync, constants, existsSync, readFileSync, renameSync, writeFil
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseGradeTail } from '../lib/a2-gradebook-store.mjs';
+
+// ", 0 out of 3 points" (optionally followed by ", Missing") anywhere inside a text blob.
+const LEAKED_FRAGMENT_RE = /,\s*(?:\d+(?:\.\d+)?|--|\u2014)?\s*out of\s+\d+(?:\.\d+)?\s+points?(?:\s*,\s*(?:missing|excused|incomplete|exempt|late))*/gi;
+
+export function stripLeakedFragments(text) {
+  return String(text ?? '').replace(LEAKED_FRAGMENT_RE, '');
+}
 
 export const BACKUP_NAME = 'ledger.backup-2026-12-05-pre-repair.json';
 
@@ -45,8 +55,9 @@ export function planRepair(ledger) {
         changes.push({ id, field: 'syncedMaxPoints', from: col.syncedMaxPoints, to: tailPoints });
       }
     }
-    if (col.description && /out of\s+\d+(?:\.\d+)?\s+points?/i.test(String(col.description)) && /,\s*\d+(?:\.\d+)?\s+out of/i.test(String(col.description))) {
-      findings.push({ id, issue: 'description contains a ", N out of M points" fragment (left unchanged)' });
+    if (col.description) {
+      const cleaned = stripLeakedFragments(col.description);
+      if (cleaned !== col.description) changes.push({ id, field: 'description', from: col.description, to: cleaned });
     }
     if (!col.schoologyNid) findings.push({ id, issue: 'no schoologyNid' });
     if (col.schoologyNid) {
@@ -87,7 +98,15 @@ export function runRepair({ ledgerPath, apply = false, log = console.log, nowIso
   log(`ledger: ${path}`);
   log(`columns: ${Object.keys(ledger.columns || {}).length}   backup would be: ${backupPath}${existsSync(backupPath) ? '   [ALREADY EXISTS -- --apply will refuse]' : ''}`);
   log(`planned column changes: ${changes.length}`);
-  for (const c of changes) log(`  ${c.id}  ${c.field}: ${JSON.stringify(c.from)} -> ${JSON.stringify(c.to)}`);
+  for (const c of changes) {
+    if (c.field === 'description') {
+      // Descriptions are long HTML: show only what is removed, not the whole blob.
+      const removed = String(c.from).match(LEAKED_FRAGMENT_RE) || [];
+      log(`  ${c.id}  description: remove ${removed.map((r) => JSON.stringify(r)).join(' + ')} (${String(c.from).length} -> ${String(c.to).length} chars)`);
+    } else {
+      log(`  ${c.id}  ${c.field}: ${JSON.stringify(c.from)} -> ${JSON.stringify(c.to)}`);
+    }
+  }
   log(`report-only findings: ${findings.length}`);
   for (const f of findings) log(`  ${f.id}  ${f.issue}`);
 
