@@ -95,7 +95,8 @@ def plan_ledger_push(
     live_cells = {}
     if live_snapshot:
         for lc in live_snapshot.get("columns") or []:
-            live_by_title[lc.get("title")] = lc.get("columnKey")
+            # Normalised key: a leaked ", N out of M points" tail must not break matching.
+            live_by_title[ops.normalize_column_title(lc.get("title"))] = lc.get("columnKey")
         live_cells = live_snapshot.get("cells") or {}
 
     create_columns = []
@@ -105,7 +106,7 @@ def plan_ledger_push(
     planned_desc = {}
     for col in columns:
         ck = col["columnKey"]
-        existing_id = col.get("schoologyAssignmentId") or live_by_title.get(col.get("title"))
+        existing_id = col.get("schoologyAssignmentId") or live_by_title.get(ops.normalize_column_title(col.get("title")))
         desc = col.get("description") or lib.assignment_description(
             col.get("kind", "try_it"),
             title=col.get("title", ""),
