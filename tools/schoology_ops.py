@@ -1173,6 +1173,9 @@ def snapshot_gradebook(cdp: EdgeCDP, course_id: str) -> dict:
             "title": (meta.get(c["columnKey"]) or {}).get("title") or c["columnKey"],
             "points": (meta.get(c["columnKey"]) or {}).get("points"),
             "category": (meta.get(c["columnKey"]) or {}).get("category"),
+            # Stable assignment node id (the grid columnKey is only a 0-based INDEX that shifts
+            # when columns are added, deleted or reordered).
+            "nid": (meta.get(c["columnKey"]) or {}).get("nid"),
         }
         for c in cols
     ]

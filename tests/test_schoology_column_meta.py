@@ -10,6 +10,7 @@ import os
 import sys
 import types
 import unittest
+from unittest import mock
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(TESTS_DIR)
@@ -96,6 +97,84 @@ class TestPushTitleMatching(unittest.TestCase):
         plan = push.plan_ledger_push(ledger, "C", live_snapshot=live)
         self.assertEqual(plan["createColumns"], [])
         self.assertEqual(plan["reuseColumns"], {"TI:2-1:5": "3"})
+
+
+def _ledger_with_nid(grid_index="2", nid="8664408808", title="2-1 Lesson Quiz"):
+    return {
+        "schemaVersion": "a2-gradebook-ledger/v1",
+        "columns": {"C/SCH:2": {
+            "section": "C", "columnKey": "SCH:2", "title": title, "category": "Assessments",
+            "kind": "quiz", "maxPoints": 20, "dueDate": "2026-12-04",
+            "schoologyAssignmentId": grid_index, "schoologyNid": nid,
+        }},
+        "cells": {"C/SCH:2/u1": {
+            "section": "C", "columnKey": "SCH:2", "username": "u1", "score": 17, "missing": False,
+            "syncedScore": None, "syncedMissing": None,
+        }},
+    }
+
+
+class TestPushResolvesIndexByNid(unittest.TestCase):
+    def test_stale_stored_index_is_replaced_by_the_live_index_for_the_same_nid(self):
+        ledger = _ledger_with_nid(grid_index="2")
+        live = {"columns": [
+            {"columnKey": "2", "title": "Other thing", "points": 10, "nid": "111"},
+            {"columnKey": "5", "title": "2-1 Lesson Quiz", "points": 20, "nid": "8664408808"},
+        ], "cells": {}}
+        plan = push.plan_ledger_push(ledger, "C", live_snapshot=live, uid_map={"u1": "901"})
+        self.assertEqual(plan["reuseColumns"], {"SCH:2": "5"})
+        self.assertEqual(plan["cellActions"][0]["schoologyColumnId"], "5")
+
+    def test_without_a_live_snapshot_the_stored_index_is_used(self):
+        plan = push.plan_ledger_push(_ledger_with_nid(grid_index="2"), "C", uid_map={"u1": "901"})
+        self.assertEqual(plan["reuseColumns"], {"SCH:2": "2"})
+
+
+class TestApplyStoresNidAndIndexSeparately(unittest.TestCase):
+    def test_created_column_gets_nid_in_schoologyNid_and_live_index_in_schoologyAssignmentId(self):
+        ledger = {
+            "schemaVersion": "a2-gradebook-ledger/v1",
+            "columns": {"C/TI:2-1:5": {
+                "section": "C", "columnKey": "TI:2-1:5", "title": "2-1 Try It 5", "category": "Assignments",
+                "kind": "try_it", "maxPoints": 10, "dueDate": "2026-12-04", "lesson": "2-1", "tryIt": 5,
+                "schoologyAssignmentId": None,
+            }},
+            "cells": {"C/TI:2-1:5/u1": {
+                "section": "C", "columnKey": "TI:2-1:5", "username": "u1", "score": 8, "missing": False,
+                "syncedScore": None, "syncedMissing": None,
+            }},
+        }
+        snap = {"courseId": "8537065947", "students": [{"studentId": "901", "rowIndex": 0}], "columns": [], "cells": {}}
+        writes = []
+        with mock.patch.object(ops, "snapshot_gradebook", return_value=snap), \
+             mock.patch.object(ops, "list_categories", return_value={"Assignments": "c1"}), \
+             mock.patch.object(ops, "list_marking_periods", return_value=[{"id": "mp2", "start": "2026-11-01", "end": "2027-01-31"}]), \
+             mock.patch.object(push.lib, "marking_period_for_date", return_value="mp2"), \
+             mock.patch.object(ops, "add_assignment", return_value={"ok": True, "assignment_id": "8690000001", "error": None}), \
+             mock.patch.object(ops, "move_assignments_into_folder", return_value={}), \
+             mock.patch.object(ops, "gradebook_url", return_value="about:blank"), \
+             mock.patch.object(ops, "inject_helpers"), \
+             mock.patch.object(ops, "_read_column_meta", return_value={"11": {"title": "2-1 Try It 5", "points": 10, "nid": "8690000001"}}), \
+             mock.patch.object(ops, "write_grade_to_cell", side_effect=lambda cdp, col, row, val: writes.append((col, row, val)) or {"ok": True}):
+            cdp = mock.MagicMock()
+            res = push.apply_ledger_push(cdp, ledger, "C", uid_map={"u1": "901"})
+        col = ledger["columns"]["C/TI:2-1:5"]
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(col["schoologyNid"], "8690000001")
+        self.assertEqual(col["schoologyAssignmentId"], "11")      # grid index, NOT the nid
+        self.assertEqual(writes, [("11", 0, 8.0)])                # cell written by index
+
+
+class TestSnapshotCarriesNid(unittest.TestCase):
+    def test_snapshot_gradebook_columns_include_nid(self):
+        meta = {"0": {"title": "Quiz", "points": 20, "category": None, "nid": "123"}}
+        with mock.patch.object(ops, "gradebook_url", return_value="about:blank"), \
+             mock.patch.object(ops, "inject_helpers"), \
+             mock.patch.object(ops, "list_students", return_value=[]), \
+             mock.patch.object(ops, "list_assignments", return_value=[{"columnKey": "0", "isAggregate": False}]), \
+             mock.patch.object(ops, "_read_column_meta", return_value=meta):
+            snap = ops.snapshot_gradebook(mock.MagicMock(), "8537065947")
+        self.assertEqual(snap["columns"], [{"columnKey": "0", "title": "Quiz", "points": 20, "category": None, "nid": "123"}])
 
 
 if __name__ == "__main__":

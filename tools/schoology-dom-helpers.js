@@ -57,8 +57,11 @@
     // aggregate columns are real; the AngularJS grid pads with
     // placeholder columns carrying class "grader-grid-cell-type-none" and
     // single-digit data-x values ("0".."9") -- those are filtered out.
-    // Once real assignments exist, each assignment id becomes its own
-    // data-x key (a Schoology assignment id is a long numeric string).
+    // NOTE (verified live 2026-12-05, SY26-27 gradebooks): data-x is a 0-based
+    // column INDEX (data-x = aria-colindex - 4), NOT the assignment nid, and it
+    // shifts when columns are added/deleted/reordered. The nid lives in each
+    // [role="columnheader"]'s action-menu link href="/assignment/<nid>" (join by
+    // aria-colindex); see schoology_ops._read_column_meta.
     // -----------------------------------------------------------------------
     function listAssignments(doc) {
         var cells = doc.querySelectorAll('[role="gridcell"][data-x]');
