@@ -340,6 +340,37 @@ class TestDeleteVerify(unittest.TestCase):
         res = ops.delete_assignment(fake, "555")
         self.assertTrue(res["ok"])
 
+    def test_foregrounds_the_page_before_the_delete_click(self):
+        # 2026-12-05: Delete silently did nothing while Edge sat behind other windows (hidden pages
+        # drop trusted clicks). Page.bringToFront + focus emulation must precede the coordinate click.
+        events = []
+
+        class Recording(FakeCDP):
+            def send(self, method, params=None, timeout=30.0):
+                events.append(("send", method))
+                return {}
+
+            def click(self, x, y):
+                events.append(("click", None))
+                super().click(x, y)
+
+        fake = Recording(delete_form_present=True, title_lookup=None)
+        ops.delete_assignment(fake, "555", course_id="123", title="T")
+        methods = [m for kind, m in events if kind == "send"]
+        self.assertIn("Page.bringToFront", methods)
+        self.assertIn("Emulation.setFocusEmulationEnabled", methods)
+        first_click = next(i for i, (kind, _) in enumerate(events) if kind == "click")
+        first_front = next(i for i, (kind, m) in enumerate(events) if m == "Page.bringToFront")
+        self.assertLess(first_front, first_click)
+
+    def test_foreground_failure_is_non_fatal(self):
+        class Broken(FakeCDP):
+            def send(self, *a, **k):
+                raise RuntimeError("cdp gone")
+
+        res = ops.delete_assignment(Broken(delete_form_present=True, title_lookup=None), "555", course_id="123", title="T")
+        self.assertTrue(res["ok"])
+
 
 class TestWriteOverride(unittest.TestCase):
     def _capture(self):

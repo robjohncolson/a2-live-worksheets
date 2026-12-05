@@ -614,6 +614,21 @@ def add_assignment(
             "error": None if created else "create not confirmed (best-effort; reconcile via re-sync)"}
 
 
+def _bring_page_to_front(cdp) -> None:
+    """Foreground the page + emulate focus (idempotent, best effort).
+
+    Chromium drops trusted input (coordinate clicks, key events) on a page whose visibilityState is
+    'hidden'. The scheduled rig launches Edge behind other windows, so the delete-confirm Delete click
+    silently did nothing until the window was brought to the front (found live 2026-12-05 during the
+    MP2 grade-only -> assignment conversion). Same remedy as write_grade_to_cell / set_cell_missing.
+    """
+    try:
+        cdp.send("Page.bringToFront", {})
+        cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": True})
+    except Exception:  # noqa: BLE001 -- best effort; delete verification below is the real gate
+        pass
+
+
 def delete_assignment(cdp: EdgeCDP, nid: str, *, course_id: Optional[str] = None,
                       title: Optional[str] = None) -> dict:
     """Delete an assignment by its node id (P2b RE, 2026-05-30).
@@ -639,6 +654,9 @@ def delete_assignment(cdp: EdgeCDP, nid: str, *, course_id: Optional[str] = None
         cdp.attach_url(f"{SCHOOLOGY_BASE}/assignment/delete/{nid}", wait_ms=3000)
         if not cdp.eval_js("!!document.querySelector('form#s-grade-item-delete-form')"):
             return {"ok": True, "error": None}  # gone (deleted, or never existed)
+        # Trusted clicks are dropped on a hidden page: foreground first (every attempt, since the
+        # navigation above can leave the tab in the background again).
+        _bring_page_to_front(cdp)
         # Coordinate click (NOT a JS .click()): the Drupal delete-confirm form
         # does not submit on el.click() (verified 2026-05-31), unlike the add
         # form. The button is short / in view, so no below-the-fold miss here.
