@@ -221,27 +221,58 @@ def test_prototype_inventory_shape_is_accepted():
     assert set(norm["sections"]) == {"C", "D", "G"} and norm["capturedAt"].startswith("2026-12-05")
 
 
-def test_known_legacy_item_l8_is_info_not_med_and_not_a_pick():
+# --- L17: the canonical Group Jam template
+WARMUP_JAM = ('<p dir="ltr">IXL EEE Fake skill eee. Make-up: IXL EEE to SmartScore 60.</p>\n'
+              '<p dir="ltr"><strong>Open on IXL:</strong> ' + link("EEE") + '</p>')
+
+
+def _jam_item(inv, sec, title, desc, nid="9777"):
+    inv["sections"][sec][nid] = item(title, desc, pts="100", cat="Engagement", due="12/09/26")
+    return inv
+
+
+def test_l17_flags_a_warmup_style_group_jam_and_passes_the_canonical_one():
     inv = clean_inventory(tpl, RULES)
-    unmapped = "https://www.ixl.com/math/algebra-2/match-quadratic-functions-and-graphs"
-    desc = ('<p>SmartScore 60 <a href="' + unmapped + '">IXL QCE: Match quadratic functions and graphs</a></p>')
-    inv["sections"]["C"]["777"] = item("IXL Group Jam QCE: Match quadratic functions and graphs (12/01)", desc,
-                                       pts="100", cat="Engagement", due="12/01/26")
-    # a different, unknown jam with the same kind of unmapped slug still reports MED
-    other = "https://www.ixl.com/math/algebra-2/not-a-known-skill"
-    inv["sections"]["C"]["778"] = item("IXL Group Jam ZZZ: Unknown (12/02)",
-                                       '<p>SmartScore 60 <a href="' + other + '">IXL ZZZ: x</a></p>',
-                                       pts="100", cat="Engagement", due="12/02/26")
-    rep = run(inv)
-    l8 = {f["title"]: f["severity"] for f in rep["findings"] if f["check"] == "L8"}
-    assert l8["IXL Group Jam QCE: Match quadratic functions and graphs (12/01)"] == "INFO"
-    assert l8["IXL Group Jam ZZZ: Unknown (12/02)"] == "MED"
-    assert rep["ok"]
-    assert "QCE" not in json.dumps(PICKS)
+    title = "IXL Group Jam EEE: Fake skill eee (12/09)"
+    ok = tpl.render_group_jam_description("EEE", CATALOG)
+    assert [f for f in run(_jam_item(inv, "G", title, ok))["findings"] if f["check"] == "L17"] == []
+    rep = run(_jam_item(clean_inventory(tpl, RULES), "G", title, WARMUP_JAM))
+    l17 = [f for f in rep["findings"] if f["check"] == "L17"]
+    assert len(l17) == 1 and l17[0]["severity"] == "MED" and l17[0]["section"] == "G"
+    assert "Warm-up-style" in l17[0]["message"]
+    assert rep["ok"], "L17 is MED: it reports, it does not block the apply gate"
 
 
-def test_qce_is_not_in_quiz_makeup_or_any_pick():
-    doc = json.loads((ROOT / "data" / "a2-lesson-skills.json").read_text(encoding="utf-8"))
-    assert "QCE" not in json.dumps(doc["quizMakeup"])
-    legacy = gr.params(RULES, "no-naked-missing")["knownLegacyItems"]
-    assert [i["titlePrefix"] for i in legacy] == ["IXL Group Jam QCE"]
+def test_l17_ignores_a_cosmetic_dir_attribute_and_make_up_jams():
+    inv = clean_inventory(tpl, RULES)
+    title = "IXL Group Jam EEE: Fake skill eee (12/09)"
+    ok = tpl.render_group_jam_description("EEE", CATALOG).replace("<p>", '<p dir="ltr">', 1)
+    assert not [f for f in run(_jam_item(inv, "C", title, ok))["findings"] if f["check"] == "L17"]
+    legacy = title + " \u2014 Make-up: IXL EEE SS 60"
+    rep = run(_jam_item(clean_inventory(tpl, RULES), "C", legacy, WARMUP_JAM))
+    assert not [f for f in rep["findings"] if f["check"] == "L17"]
+
+
+def test_l17_make_up_wording_on_a_standard_jam_is_info_and_other_drift_is_med():
+    title = "IXL Group Jam EEE: Fake skill eee (12/09)"
+    madeup = '<p dir="ltr">Missed the Dec 9 IXL Group Jam? Make it up in IXL: do skill EEE until you reach SmartScore 60.</p>\n<p>' + link("EEE") + '</p>'
+    rep = run(_jam_item(clean_inventory(tpl, RULES), "D", title, madeup))
+    assert [(f["severity"], f["check"]) for f in rep["findings"] if f["check"] == "L17"] == [("INFO", "L17")]
+    rep = run(_jam_item(clean_inventory(tpl, RULES), "D", title, "<p>Do the IXL.</p>" + "<p>" + link("EEE") + "</p>"))
+    assert [(f["severity"], f["check"]) for f in rep["findings"] if f["check"] == "L17"] == [("MED", "L17")]
+
+
+def test_2_2_pick_clears_l14_and_qce_slug_is_resolved():
+    import schoology_sync_lib as lib
+    real_picks = gr.load_quiz_makeup(str(ROOT / "data" / "a2-lesson-skills.json"))
+    cat = lib.load_ixl_skill_catalog(str(ROOT))
+    assert L.build_slug_map(cat)["match-quadratic-functions-and-graphs"] == "QCE"
+    inv = {"capturedAt": "2026-12-05T20:00:00-05:00", "pages": {}, "sections": {}}
+    for sec in "CDG":
+        inv["sections"][sec] = {"500": item("2-2 Lesson Quiz", tpl.render_quiz_description("2-2", real_picks["2-2"], cat, sec),
+                                            due="12/07/26"),
+                                "501": item("IXL Group Jam QCE: Match quadratic functions and graphs (12/01)",
+                                            tpl.render_group_jam_description("QCE", cat), pts="100", cat="Engagement", due="12/01/26")}
+    rep = L.Lint(inventory=inv, rules=RULES, picks=real_picks, catalog=cat, now=NOW, check_urls=False).run()
+    assert [f for f in rep["findings"] if f["check"] in ("L14", "L8", "L17", "L7", "L2")] == [], rep["findings"]
+    assert all(d["match"] for d in rep["templateDiffs"])
