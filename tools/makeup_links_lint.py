@@ -239,12 +239,7 @@ class Lint:
                 self._quiz(sec, nid, les, t, e, ix, hrefs, desc)
             for c in ix:
                 if c.startswith("?"):
-                    legacy = self._known_legacy(t, c[1:])
-                    if legacy:
-                        self.F("INFO", sec, t, "L8",
-                               f"known legacy item (decided {legacy['decidedOn']}): URL slug not in the lesson-skills map: {c[1:]}", nid)
-                    else:
-                        self.F("MED", sec, t, "L8", f"URL slug not in the lesson-skills map: {c[1:]}", nid)
+                    self.F("MED", sec, t, "L8", f"URL slug not in the lesson-skills map: {c[1:]}", nid)
             self._link_text(sec, nid, t, desc)
             if is_ixl_item and not (e.get("due") or "").strip():
                 self.F("LOW", sec, t, "L9", "due date blank in Schoology", nid)
@@ -301,13 +296,6 @@ class Lint:
             if mm and slug_code and mm.group(1) != slug_code:
                 self.F("MED", sec, t, "L7", f"link text code {mm.group(1)} does not match URL skill {slug_code}", nid)
 
-
-    def _known_legacy(self, title: str, slug: str):
-        """A rules-file legacy entry (rule no-naked-missing knownLegacyItems) matching this title and slug."""
-        for item in gr.params(self.rules, "no-naked-missing").get("knownLegacyItems") or []:
-            if title.startswith(item["titlePrefix"]) and (not item.get("slug") or item["slug"] == slug):
-                return item
-        return None
 
     @staticmethod
     def _one_skill_equivalent_wording(text: str) -> bool:
