@@ -52,6 +52,8 @@ EXTRA_SLUGS = {
 QUIZ_RE = re.compile(r"^(\d+-\d+) Lesson Quiz")
 WEB_JAM_LESSON_RE = re.compile(r"^Web Jam .*\((\d+-\d+)\)")
 JAM_CODE_ONLY_RE = re.compile(r"^IXL Group Jam ([A-Z0-9]{3})\s*\(")
+JAM_STANDARD_TITLE_RE = re.compile(r"^IXL Group Jam ([A-Z0-9]{3}): .+ \(\d{1,2}/\d{1,2}\)$")
+WARMUP_JAM_RE = re.compile(r"Make-up:\s*IXL [A-Z0-9]{3} to SmartScore", re.I)
 LEGACY_SUFFIX_RE = re.compile(r"\s+(?:\u2014|&mdash;|-)\s+Make-up:")
 PAGE_HREF_RE = re.compile(r"/page/(\d+)")
 LINK_TEXT_RE = re.compile(r"<a\b[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", re.I | re.S)
@@ -231,6 +233,7 @@ class Lint:
                 self._rule_points(sec, nid, t, e, gj["maxPoints"], gj["category"], "group-jam")
                 if JAM_CODE_ONLY_RE.match(t):
                     self.F("LOW", sec, t, "L11", "Group Jam title has the code but no skill name", nid)
+                self._jam_template(sec, nid, t, desc)
             if is_quiz:
                 les = m.group(1)
                 self._rule_points(sec, nid, t, e, qt["quiz"]["maxPoints"], qt["quiz"]["category"], "quiz-test")
@@ -285,6 +288,29 @@ class Lint:
             want = tpl.legacy_title_suffix(codes, self.rules) if codes else None
             if want and not html.unescape(t).endswith(want):
                 self.F("LOW", sec, t, "L11", f"legacy make-up suffix should read '{want.strip()}'", nid)
+
+    def _jam_template(self, sec, nid, t, desc):
+        """L17: a standard Group Jam must read as the canonical 'Daily IXL Engagement' template.
+
+        Make-up Jams (title ends with the make-up suffix) are a different, intentional form and are skipped.
+        """
+        mt = JAM_STANDARD_TITLE_RE.match(html.unescape(t))
+        if not mt or LEGACY_SUFFIX_RE.search(t):
+            return
+        try:
+            want = tpl.render_group_jam_description(mt.group(1), self.catalog)
+        except KeyError:
+            self.F("LOW", sec, t, "L17", f"cannot render the canonical Jam template: {mt.group(1)} is not in the skills catalog", nid)
+            return
+        if not tpl.diff_lines(want, desc):
+            return
+        plain = html.unescape(re.sub(r"<[^>]+>", " ", desc or ""))
+        if WARMUP_JAM_RE.search(plain):
+            self.F("MED", sec, t, "L17", "Warm-up-style Group Jam description, not the canonical 'Daily IXL Engagement' Jam text", nid)
+        elif plain.lstrip().startswith("Missed the"):
+            self.F("INFO", sec, t, "L17", "Group Jam carries make-up wording instead of the canonical Jam text", nid)
+        else:
+            self.F("MED", sec, t, "L17", "Group Jam description differs from the canonical Jam template", nid)
 
     def _link_text(self, sec, nid, t, desc):
         for href, inner in LINK_TEXT_RE.findall(desc or ""):

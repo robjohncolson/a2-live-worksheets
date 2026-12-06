@@ -93,7 +93,7 @@ def load_ixl_skill_catalog(repo_root: str | None = None) -> dict:
     return catalog
 
 
-def _format_ixl_html_links(ixl_codes=None, ixl_names=None, ixl_urls=None, catalog=None) -> str:
+def _format_ixl_html_links(ixl_codes=None, ixl_names=None, ixl_urls=None, catalog=None, style: str = '') -> str:
     codes = [str(c).strip().upper() for c in (ixl_codes or []) if str(c).strip()]
     if not codes:
         return ''
@@ -105,9 +105,15 @@ def _format_ixl_html_links(ixl_codes=None, ixl_names=None, ixl_urls=None, catalo
         entry = cat.get(code, {})
         name = names.get(code) or entry.get('name') or ''
         url = urls.get(code) or entry.get('url') or f'https://www.ixl.com/search?q={quote(code)}'
-        label = f'IXL {code} - {name}' if name else f'IXL {code}'
+        if style == 'jam':
+            # Canonical Group Jam link, as it reads live in Schoology: em dash, noreferrer noopener.
+            label = f'IXL {code} \u2014 {name}' if name else f'IXL {code}'
+            rel = 'noreferrer noopener'
+        else:
+            label = f'IXL {code} - {name}' if name else f'IXL {code}'
+            rel = 'noopener'
         links.append(
-            f'<a href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">'
+            f'<a href="{html.escape(url, quote=True)}" target="_blank" rel="{rel}">'
             f'{html.escape(label)}</a>'
         )
     return ', '.join(links)
@@ -126,13 +132,13 @@ def assignment_description(
 ) -> str:
     """Build deterministic self-serve make-up instructions (with clickable IXL links) for Schoology."""
     codes = [str(c).strip().upper() for c in (ixl_codes or []) if str(c).strip()]
-    ixl_html = _format_ixl_html_links(codes, ixl_names, ixl_urls, catalog)
+    ixl_html = _format_ixl_html_links(codes, ixl_names, ixl_urls, catalog, style='jam' if kind == 'ixl_engagement' else '')
     code_hint = f' (or search code {", ".join(codes)} on IXL Algebra 2)' if codes else ''
 
     if kind == 'ixl_engagement':
         skill_label = ixl_html or html.escape(title or 'assigned IXL skill')
         return (
-            f'<p><strong>Daily IXL Engagement:</strong> {skill_label}</p>'
+            f'<p><strong>Daily IXL Engagement:</strong> {skill_label}</p>\n'
             f'<p>Absent or marked <strong>Missing (0)</strong>? Open the link above{code_hint}, '
             'reach <strong>SmartScore 60</strong>, and send a screenshot via Schoology message. '
             'Once verified on IXL, your Missing (0) becomes <strong>100/100</strong>.</p>'
