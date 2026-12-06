@@ -1253,6 +1253,21 @@
       "decidedBy": "Robert",
       "reason": "Covers all 5 items of the 2-1 quiz as primary skills (KQL items 1 and 5, URV items 3 and 4, L8C item 2). Make-up percent is the average of each skill's full SmartScore (unpracticed = 0) divided by 60, times 100, capped at 100%; it replaces the quiz score only if it is higher. Robert restored partial credit 2026-12-05.",
       "source": "Robert's 10:08 and 10:25 PM ET 2026-12-05 wording, relayed by Gradebook; topic, taken dates and the G Make-up Page come from the live 2-1 descriptions."
+    },
+    "2-2": {
+      "codes": [
+        "L8C",
+        "ED9",
+        "S9G"
+      ],
+      "threshold": 60,
+      "rule": "average",
+      "partialCredit": true,
+      "topic": "Standard Form of a Quadratic Function",
+      "decidedOn": "2026-12-05",
+      "decidedBy": "Robert (relayed by Gradebook)",
+      "reason": "Same averaged, raise-only rule as 2-1: make-up percent is the average of each skill's full SmartScore (unpracticed = 0) divided by 60, times 100, capped at 100%; it replaces the quiz score only if it is higher. The live 2-2 quiz descriptions in C, D and G already carry this pick. Not yet taken, so no taken dates and no Make-up Page.",
+      "source": "Robert's 2026-12-05 approval relayed by Gradebook; codes, order and topic come from the live 2-2 quiz descriptions."
     }
   }
 }

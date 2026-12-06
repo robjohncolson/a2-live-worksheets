@@ -32,6 +32,7 @@ const KNOWN_URLS = {
   W5Z: 'https://www.ixl.com/math/algebra-2/complete-a-table-for-a-function-graph',
   WMS: 'https://www.ixl.com/math/algebra-2/characteristics-of-quadratic-functions-graphs', // 1-1 Ex 4 (increasing/decreasing intervals), verified 2026-09-23
   PHD: 'https://www.ixl.com/math/algebra-2/average-rate-of-change', // 1-1 Ex 5, verified 2026-09-23
+  QCE: 'https://www.ixl.com/math/algebra-2/match-quadratic-functions-and-graphs', // old Group Jam (12/01) link live in Schoology; set 2026-12-05 per Robert so lint L8 resolves it
 };
 
 // --- minimal zip reader (stored + deflate entries) ---------------------------------

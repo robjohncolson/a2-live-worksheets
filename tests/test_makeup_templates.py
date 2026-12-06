@@ -91,3 +91,59 @@ def test_canonical_diff_ignores_markup_but_not_text():
     assert tpl.diff_lines(a, b) == []
     d = tpl.diff_lines(a, '<p>Hello world</p><ul><li><a href="u">x</a></li></ul>')
     assert d == ["-Hello there", "+Hello world"]
+
+
+# The live 2-2 quiz description, identical in C, D and G (read-only inventory, 2026-12-05 11:10 PM ET).
+LIVE_2_2 = (
+    '<p dir="ltr">2-2 Lesson Quiz: Standard Form of a Quadratic Function. Raise your grade: your make-up score is the average of your SmartScores on these 3 skills, out of 60, up to 100%. For example, an average of 45 is 75%. A skill you haven\'t practiced counts as 0. It replaces your quiz score only if it\'s higher. Missed it? See Mr. Colson to make it up.</p>\n'
+    '<p dir="ltr"><strong>Raise your grade on IXL:</strong></p>\n'
+    '<ul>\n'
+    '<li><a href="https://www.ixl.com/math/algebra-2/characteristics-of-quadratic-functions-equations" target="_blank" rel="noreferrer noopener">IXL L8C: Characteristics of quadratic functions: equations</a></li>\n'
+    '<li><a href="https://www.ixl.com/math/algebra-2/write-a-quadratic-function-from-three-points" target="_blank" rel="noreferrer noopener">IXL ED9: Write a quadratic function from three points</a></li>\n'
+    '<li><a href="https://www.ixl.com/math/algebra-2/graph-a-quadratic-function" target="_blank" rel="noreferrer noopener">IXL S9G: Graph a quadratic function</a></li>\n'
+    '</ul>'
+)
+
+# A standard Group Jam as it reads live (ED9 12/03 C, 12/04 G, 12/07 C): byte for byte.
+LIVE_JAM_ED9 = (
+    '<p><strong>Daily IXL Engagement:</strong> <a href="https://www.ixl.com/math/algebra-2/write-a-quadratic-function-from-three-points" target="_blank" rel="noreferrer noopener">IXL ED9 \u2014 Write a quadratic function from three points</a></p>\n'
+    '<p>Absent or marked <strong>Missing (0)</strong>? Open the link above (or search code ED9 on IXL Algebra 2), reach <strong>SmartScore 60</strong>, and send a screenshot via Schoology message. Once verified on IXL, your Missing (0) becomes <strong>100/100</strong>.</p>'
+)
+
+
+def _real_picks():
+    return gr.load_quiz_makeup(str(ROOT / "data" / "a2-lesson-skills.json"))
+
+
+def test_2_2_pick_is_recorded_with_the_averaged_rule_and_renders_the_live_text_for_every_section():
+    picks = _real_picks()
+    pick = picks["2-2"]
+    assert pick["codes"] == ["L8C", "ED9", "S9G"]
+    assert pick["rule"] == "average" and pick["partialCredit"] is True and pick["threshold"] == 60
+    assert gr.validate_pick("2-2", pick, RULES) == []
+    for sec in "CDG":
+        assert tpl.render_quiz_description("2-2", pick, _real_catalog(), sec) == LIVE_2_2
+
+
+def test_2_2_pick_has_no_qce_and_2_1_is_unchanged():
+    picks = _real_picks()
+    assert "QCE" not in picks["2-2"]["codes"] and "QCE" not in picks["2-1"]["codes"]
+    assert picks["2-1"]["codes"] == ["KQL", "URV", "L8C"]
+
+
+def test_canonical_group_jam_template_matches_the_live_jam_bytes():
+    assert tpl.render_group_jam_description("ED9", _real_catalog()) == LIVE_JAM_ED9
+    assert "\u2014" in LIVE_JAM_ED9 and 'rel="noreferrer noopener"' in LIVE_JAM_ED9
+
+
+def test_qce_resolves_to_its_skill_page():
+    cat = _real_catalog()
+    assert cat["QCE"]["url"] == "https://www.ixl.com/math/algebra-2/match-quadratic-functions-and-graphs"
+    assert cat["QCE"]["name"] == "Match quadratic functions and graphs"
+    assert 'href="https://www.ixl.com/math/algebra-2/match-quadratic-functions-and-graphs"' in tpl.render_group_jam_description("QCE", cat)
+
+
+def test_other_ixl_kinds_keep_their_link_style():
+    import schoology_sync_lib as lib
+    d = lib.assignment_description("ixl_assignment", ixl_codes=["ED9"], catalog=_real_catalog())
+    assert 'rel="noopener"' in d and "IXL ED9 - " in d

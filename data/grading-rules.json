@@ -54,16 +54,7 @@
           "phrase": "SmartScore 60"
         },
         "legacyTitleSuffix": " \u2014 Make-up: IXL {CODES} SS 60",
-        "legacyCodesJoiner": ", ",
-        "knownLegacyItems": [
-          {
-            "titlePrefix": "IXL Group Jam QCE",
-            "slug": "match-quadratic-functions-and-graphs",
-            "decidedOn": "2026-12-05",
-            "decidedBy": "per Robert via Gradebook",
-            "reason": "Old Group Jam (12/01) whose IXL page is not in the lesson-skills map; Robert has no decision to make on it. Reported at INFO, not MED. Not a quiz make-up pick."
-          }
-        ]
+        "legacyCodesJoiner": ", "
       }
     },
     {
