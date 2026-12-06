@@ -254,7 +254,7 @@
       {
         "code": "FS8",
         "level": "prereq",
-        "note": "Read values off a function graph (prerequisite for reading the vertex and y-intercept in Example 4)"
+        "note": "Read values off a function graph (prerequisite for reading the vertex and y-intercept in the quiz item 4 bonus)"
       },
       {
         "code": "RSN",
@@ -268,7 +268,7 @@
           1,
           5
         ],
-        "note": "Starred: transformations of y = x^2; feeds quiz item 5 (graded) and Topic 2 test item 2 (Example 5, Try It 5); Example 1 is cut and quiz item 1 is full Savvas quiz only"
+        "note": "Starred: transformations of y = x^2; feeds quiz items 1 and 5 (graded) and district Q1 (Savvas Topic 2 item 2; Key idea box, Example 5, Try It 5); Example 1 is cut"
       },
       {
         "code": "WMS",
@@ -277,7 +277,7 @@
           2,
           4
         ],
-        "note": "Optional, unstarred warm-up: read the vertex off a drawn parabola (quiz item 4, Example 4); a 1-1 core skill, and the graph version of the cut Example 2's features"
+        "note": "Optional, unstarred warm-up: read the vertex and y-intercept off a drawn parabola (the quiz item 4 bonus; Example 4 is cut); a 1-1 core skill, and the graph version of the cut Example 2's features"
       },
       {
         "code": "S9G",
@@ -298,13 +298,13 @@
           3,
           4
         ],
-        "note": "Starred: vertex plus one point gives a; feeds quiz items 3 (+5 bonus) and 4 (graded) and Topic 2 test item 1 (Example 4 steps 1-3; Example 3 is cut)"
+        "note": "Starred (Nov 5): the vertex and one point give a; feeds the quiz item 4 bonus (Example 5 step 3); quiz item 3 is full Savvas quiz only; Examples 3 and 4 are cut"
       },
       {
         "code": "L8C",
         "level": "core",
         "example": 2,
-        "note": "Optional, unstarred: key features from an equation in vertex form; quiz items 1 and 2, full Savvas quiz only (Example 2 is cut). Also a 2-2 core skill",
+        "note": "Optional, not in the packet table since Nov 5: key features from an equation in vertex form; quiz item 2 is full Savvas quiz only (Example 2 is cut). Also a 2-2 core skill",
         "changeNote": "Added 2026-10-30 for the 2-1 fast packet: graded quiz item 2 (greatest height from h(x) = -1/2(x - 4)^2 + 3) had no equation-based skill on the authored 2-1 list; appended as the last core entry"
       }
     ],
@@ -355,7 +355,7 @@
         "code": "NMZ",
         "level": "prereq",
         "example": 4,
-        "note": "Factor out a monomial: starred in the fast packet, the -16 GCF step of Example 4 and Try It 4; quiz item 3 (the +5 bonus) and Topic 2 test item 7; level kept prereq per the Topics 1-2 pin, PLC may promote to core"
+        "note": "Factor out a monomial: starred in the fast packet, the -16 GCF step of Example 4 and Try It 4; quiz item 3 (graded) and Topic 2 test item 7; level kept prereq per the Topics 1-2 pin, PLC may promote to core"
       },
       {
         "code": "UB5",
@@ -397,7 +397,7 @@
         "code": "DP9",
         "level": "core",
         "example": 5,
-        "note": "Quadratic inequalities / sign intervals: starred, quiz item 4 (graded; Example 5, Try It 5) and Topic 2 test item 14"
+        "note": "Quadratic inequalities / sign intervals: starred, quiz item 4 (the +5 bonus; Example 5, Try It 5) and Topic 2 test item 14"
       }
     ],
     "2-4": [
