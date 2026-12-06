@@ -219,3 +219,29 @@ def test_prototype_inventory_shape_is_accepted():
     legacy = {sec: inv["sections"][sec] for sec in "CDG"}
     norm = L.normalize_inventory(legacy, captured_at="2026-12-05T17:22:00-05:00")
     assert set(norm["sections"]) == {"C", "D", "G"} and norm["capturedAt"].startswith("2026-12-05")
+
+
+def test_known_legacy_item_l8_is_info_not_med_and_not_a_pick():
+    inv = clean_inventory(tpl, RULES)
+    unmapped = "https://www.ixl.com/math/algebra-2/match-quadratic-functions-and-graphs"
+    desc = ('<p>SmartScore 60 <a href="' + unmapped + '">IXL QCE: Match quadratic functions and graphs</a></p>')
+    inv["sections"]["C"]["777"] = item("IXL Group Jam QCE: Match quadratic functions and graphs (12/01)", desc,
+                                       pts="100", cat="Engagement", due="12/01/26")
+    # a different, unknown jam with the same kind of unmapped slug still reports MED
+    other = "https://www.ixl.com/math/algebra-2/not-a-known-skill"
+    inv["sections"]["C"]["778"] = item("IXL Group Jam ZZZ: Unknown (12/02)",
+                                       '<p>SmartScore 60 <a href="' + other + '">IXL ZZZ: x</a></p>',
+                                       pts="100", cat="Engagement", due="12/02/26")
+    rep = run(inv)
+    l8 = {f["title"]: f["severity"] for f in rep["findings"] if f["check"] == "L8"}
+    assert l8["IXL Group Jam QCE: Match quadratic functions and graphs (12/01)"] == "INFO"
+    assert l8["IXL Group Jam ZZZ: Unknown (12/02)"] == "MED"
+    assert rep["ok"]
+    assert "QCE" not in json.dumps(PICKS)
+
+
+def test_qce_is_not_in_quiz_makeup_or_any_pick():
+    doc = json.loads((ROOT / "data" / "a2-lesson-skills.json").read_text(encoding="utf-8"))
+    assert "QCE" not in json.dumps(doc["quizMakeup"])
+    legacy = gr.params(RULES, "no-naked-missing")["knownLegacyItems"]
+    assert [i["titlePrefix"] for i in legacy] == ["IXL Group Jam QCE"]
