@@ -109,12 +109,41 @@ def test_clean_single_skill_quiz_has_no_quiz_findings():
     assert not [f for f in rep["findings"] if f["title"] == "9-2 Lesson Quiz"]
 
 
-def test_partial_credit_wording_flagged():
+def test_one_skill_equivalent_wording_is_not_flagged():
+    """2-2's older one-skill form is equivalent for a single skill; L7 stays quiet. L14 still reports a missing pick."""
     inv = clean_inventory(tpl, RULES)
-    d = tpl.render_quiz_description("9-2", PICKS["9-2"], CATALOG, "C").replace(
-        "becomes 100%.", "becomes 100%. A lower SmartScore counts as that score out of 60 (for example, 50 becomes 83%).")
-    rep = run(mutate(inv, "C", "9-2 Lesson Quiz", desc=d))
-    assert any("partial-credit" in f["message"] for f in rep["findings"])
+    d = (
+        '<p dir="ltr">Full Edcite 9-9 quiz. Raise your grade: reach SmartScore 60 on IXL AAA '
+        "(Fake skill aaa) and your quiz becomes 100%. A lower SmartScore counts as that score "
+        "out of 60 (for example, 50 becomes 83%) if that is higher than your quiz.</p>"
+        '<p dir="ltr"><strong>Raise your grade on IXL:</strong> ' + link("AAA") + "</p>"
+    )
+    inv["sections"]["C"]["999"] = item("9-9 Lesson Quiz", d)
+    rep = run(inv)
+    f99 = [f for f in rep["findings"] if f["title"] == "9-9 Lesson Quiz"]
+    assert any(f["check"] == "L14" for f in f99)
+    assert not any(f["check"] == "L7" for f in f99)
+
+
+def test_missing_averaged_wording_is_flagged_when_a_pick_exists():
+    inv = clean_inventory(tpl, RULES)
+    d = tpl.render_quiz_description("9-1", PICKS["9-1"], CATALOG, "C").replace(
+        "your make-up score is the average of your SmartScores on these 3 skills, out of 60, up to 100%.",
+        "reach SmartScore 60 on all 3 IXL skills below and your quiz becomes 100%.",
+    )
+    # strip the rest of the averaged sentences too
+    d = d.replace(" For example, an average of 45 is 75%. A skill you haven't practiced counts as 0. It replaces your quiz score only if it's higher.", "")
+    rep = run(mutate(inv, "C", "9-1 Lesson Quiz", desc=d))
+    assert any(f["check"] == "L7" and "averaged" in f["message"] for f in rep["findings"] if f["section"] == "C")
+
+
+def test_due_date_diff_vs_ledger_is_l16():
+    inv = clean_inventory(tpl, RULES)
+    ledger = {"columns": {"C/1": {"section": "C", "kind": "quiz", "schoologyNid": "1001",
+                                  "dueDate": "2026-11-01", "title": "9-1 Lesson Quiz"}}}
+    # clean inventory 9-1 for C is nid 101 (from fixtures: 10{i}1 with i=0)
+    rep = run(inv, ledger=ledger)
+    assert any(f["check"] == "L16" and f["section"] == "C" for f in rep["findings"])
 
 
 def test_missing_pick_is_l14_not_guessed():

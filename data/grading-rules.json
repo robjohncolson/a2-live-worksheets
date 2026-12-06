@@ -32,11 +32,11 @@
       "title": "Quiz and test columns",
       "decidedOn": "2026-12-05",
       "decidedBy": "per Robert via Gradebook",
-      "reason": "Assessments are the graded checks; a verified IXL make-up fully replaces the score (never lowers).",
+      "reason": "Assessments are the graded checks; a verified IXL make-up uses the averaged SmartScore rule and replaces the quiz score only if it is higher.",
       "params": {
         "quiz": { "kind": "quiz", "category": "Assessments", "maxPoints": 20, "titlePattern": "^(\\d+-\\d+) Lesson Quiz" },
         "test": { "kind": "topic_assessment", "category": "Assessments", "maxPoints": 100 },
-        "ixlMakeup": "full_replacement"
+        "ixlMakeup": "average_raise_only"
       }
     },
     {
@@ -97,16 +97,21 @@
       "title": "Quiz make-up skills",
       "decidedOn": "2026-12-05",
       "decidedBy": "per Robert via Gradebook",
-      "reason": "A quiz make-up is a short, fair IXL path: the skills the quiz tested, the same in every section, all-or-nothing at SmartScore 60.",
+      "reason": "Robert restored partial credit",
       "params": {
         "minSkills": 1,
         "maxSkills": 3,
         "selectionOrder": ["quiz_coverage", "closeness"],
         "sameSkillsAllSections": true,
         "makeupPageMirrorsDescription": true,
-        "partialCredit": false,
+        "partialCredit": true,
         "threshold": 60,
-        "credit": "all_listed_skills_at_threshold_makes_quiz_100",
+        "credit": "average",
+        "unpracticed": 0,
+        "cap": "final_percent_only",
+        "capValue": 100,
+        "apply": "raise_only",
+        "formula": "min(100, avg(fullSmartScores, unpracticed=0) / threshold * 100)",
         "picksSource": "data/a2-lesson-skills.json quizMakeup"
       }
     },

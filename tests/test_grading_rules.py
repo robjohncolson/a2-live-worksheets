@@ -61,16 +61,18 @@ def test_try_it_10_points_assignments():
 
 
 # --- quiz-test
-def test_quiz_20_test_100_assessments_full_replacement():
+def test_quiz_20_test_100_assessments_average_raise_only():
     p = gr.params(RULES, "quiz-test")
     assert (p["quiz"]["category"], p["quiz"]["maxPoints"]) == ("Assessments", 20)
     assert (p["test"]["category"], p["test"]["maxPoints"]) == ("Assessments", 100)
-    assert p["ixlMakeup"] == "full_replacement"
+    assert p["ixlMakeup"] == "average_raise_only"
     for kind in ("quiz", "topic_assessment"):
         rp = p["quiz"] if kind == "quiz" else p["test"]
         assert lib.A2_LEDGER_KIND_POINTS[kind] == rp["maxPoints"]
         assert lib.A2_LEDGER_KIND_TO_CATEGORY[kind] == rp["category"]
-        assert "full replacement, never lowers" in lib.assignment_description(kind, ixl_codes=["ED9"])
+    quiz_desc = lib.assignment_description("quiz", ixl_codes=["ED9"])
+    assert "average of those skills' SmartScores, out of 60, up to 100%" in quiz_desc
+    assert "only if it's higher" in quiz_desc
 
 
 # --- no-naked-missing
@@ -142,20 +144,24 @@ def test_blocks_now():
 def test_quiz_makeup_rule_and_2_1_pick():
     p = gr.params(RULES, "quiz-makeup")
     assert (p["minSkills"], p["maxSkills"], p["threshold"]) == (1, 3, 60)
-    assert p["partialCredit"] is False and p["sameSkillsAllSections"] is True and p["makeupPageMirrorsDescription"] is True
+    assert p["partialCredit"] is True and p["sameSkillsAllSections"] is True and p["makeupPageMirrorsDescription"] is True
+    assert p["credit"] == "average" and p["unpracticed"] == 0 and p["apply"] == "raise_only"
+    assert p["capValue"] == 100 and "avg(fullSmartScores" in p["formula"]
     assert p["selectionOrder"] == ["quiz_coverage", "closeness"]
     picks = gr.load_quiz_makeup()
     assert picks["2-1"]["codes"] == ["KQL", "URV", "L8C"]
-    assert picks["2-1"]["partialCredit"] is False and picks["2-1"]["rule"] == "all" and picks["2-1"]["threshold"] == 60
+    assert picks["2-1"]["partialCredit"] is True and picks["2-1"]["rule"] == "average" and picks["2-1"]["threshold"] == 60
     for les, pick in picks.items():
         assert gr.validate_pick(les, pick, RULES) == [], les
 
 
-def test_validate_pick_rejects_four_skills_and_partial_credit():
-    bad = {"codes": ["A", "B", "C", "D"], "threshold": 60, "rule": "all", "partialCredit": True,
+def test_validate_pick_rejects_four_skills_and_old_all_or_nothing_rule():
+    bad = {"codes": ["A", "B", "C", "D"], "threshold": 60, "rule": "all", "partialCredit": False,
            "decidedOn": "x", "decidedBy": "x", "reason": "x"}
     probs = gr.validate_pick("x", bad, RULES)
-    assert any("4 skills" in s for s in probs) and any("partial credit" in s for s in probs)
+    assert any("4 skills" in s for s in probs)
+    assert any("average" in s for s in probs)
+    assert any("partialCredit false" in s for s in probs)
 
 
 def test_lesson_skills_build_ignores_quiz_makeup():
