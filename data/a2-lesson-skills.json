@@ -1225,5 +1225,34 @@
         "note": "Graph y = a sin bx and y = a cos bx from five key points (Example 4); starred, quiz item 2 (rate of change to the quarter-period maximum) and the +5 bonus item 4; Topic 7 test items 11 and 18"
       }
     ]
+  },
+  "quizMakeup": {
+    "about": "Recorded quiz make-up picks per lesson (rule quiz-makeup in data/grading-rules.json). Written once, before any description is edited; tools/makeup_templates.py renders the quiz description and Make-up Page from it and tools/makeup_links_lint.py checks Schoology against it. A lesson with a quiz column and no record here is reported (L14), never guessed.",
+    "2-1": {
+      "codes": [
+        "KQL",
+        "URV",
+        "L8C"
+      ],
+      "threshold": 60,
+      "rule": "all",
+      "partialCredit": false,
+      "topic": "Vertex Form",
+      "taken": {
+        "C": "2026-11-17",
+        "D": "2026-11-23",
+        "G": "2026-11-19"
+      },
+      "makeupPages": {
+        "G": {
+          "nid": "8672713249",
+          "title": "Make-up: 2-1 Lesson Quiz (Nov 19)"
+        }
+      },
+      "decidedOn": "2026-12-05",
+      "decidedBy": "Robert",
+      "reason": "Covers all 5 items of the 2-1 quiz as primary skills (KQL items 1 and 5, URV items 3 and 4, L8C item 2). No partial credit: SmartScore 60 on all three makes the quiz 100%.",
+      "source": "Robert's approval relayed by Gradebook 2026-12-05; topic, taken dates and the G Make-up Page come from Gradebook's 2-1 description drafts"
+    }
   }
 }
