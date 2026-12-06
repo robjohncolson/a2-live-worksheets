@@ -1,0 +1,122 @@
+{
+  "about": "Robert's decided grading rules for Algebra 2 (Periods C, D, G), machine-checkable. Code and tests read this file; a decided rule changes only when Robert changes it here (bump version, set decidedOn). AI is only for questions with no rule here. Policy text: .grok/skills/grading-pipeline/SKILL.md.",
+  "version": 1,
+  "updatedOn": "2026-12-05",
+  "rules": [
+    {
+      "id": "group-jam",
+      "title": "IXL Group Jam scoring and make-up",
+      "decidedOn": "2026-12-05",
+      "decidedBy": "per Robert via Gradebook",
+      "reason": "Group Jams are engagement: showing up and working earns full credit, and every absence has a self-serve IXL path back.",
+      "params": {
+        "kind": "ixl_engagement",
+        "titlePrefix": "IXL Group Jam",
+        "category": "Engagement",
+        "maxPoints": 100,
+        "score": { "base": 100, "perCorrect": 1 },
+        "nonStarter": { "status": "missing", "score": 0 },
+        "makeup": { "smartScore": 60, "credit": "full" }
+      }
+    },
+    {
+      "id": "try-it",
+      "title": "Try-It columns",
+      "decidedOn": "2026-12-05",
+      "decidedBy": "per Robert via Gradebook",
+      "reason": "Try-Its are classwork graded on accuracy and depth of work.",
+      "params": { "kind": "try_it", "category": "Assignments", "maxPoints": 10 }
+    },
+    {
+      "id": "quiz-test",
+      "title": "Quiz and test columns",
+      "decidedOn": "2026-12-05",
+      "decidedBy": "per Robert via Gradebook",
+      "reason": "Assessments are the graded checks; a verified IXL make-up fully replaces the score (never lowers).",
+      "params": {
+        "quiz": { "kind": "quiz", "category": "Assessments", "maxPoints": 20, "titlePattern": "^(\\d+-\\d+) Lesson Quiz" },
+        "test": { "kind": "topic_assessment", "category": "Assessments", "maxPoints": 100 },
+        "ixlMakeup": "full_replacement"
+      }
+    },
+    {
+      "id": "no-naked-missing",
+      "title": "No Naked Missing",
+      "decidedOn": "2026-12-05",
+      "decidedBy": "per Robert via Gradebook",
+      "reason": "A student who sees Missing must be able to fix it alone: a code, a clickable link and the target score.",
+      "params": {
+        "appliesToTitlePrefixes": ["IXL Group Jam", "Web Jam"],
+        "requires": {
+          "fullAssignment": true,
+          "codeInTitle": "\\b[A-Z0-9]{3}\\b",
+          "ixlUrlPrefix": "https://www.ixl.com/",
+          "phrase": "SmartScore 60"
+        },
+        "legacyTitleSuffix": " \u2014 Make-up: IXL {CODES} SS 60",
+        "legacyCodesJoiner": ", "
+      }
+    },
+    {
+      "id": "incomplete-is-missing",
+      "title": "Incomplete work is Missing with a zero",
+      "decidedOn": "2026-12-01",
+      "decidedBy": "Robert",
+      "reason": "Came out of the 2026-12-01 evaluation meeting: incomplete work is recorded, not left blank.",
+      "params": { "incomplete": { "status": "missing", "score": 0 } }
+    },
+    {
+      "id": "never-lower",
+      "title": "Never lower a grade; teacher-pinned cells win",
+      "decidedOn": "2026-12-05",
+      "decidedBy": "per Robert via Gradebook",
+      "reason": "Automation may only raise grades; a teacher's hand-entered score is authoritative.",
+      "params": { "lowerRequiresFlag": "--force-lower", "teacherPinnedAuthoritative": true }
+    },
+    {
+      "id": "apply-window",
+      "title": "When Schoology applies may run",
+      "decidedOn": "2026-12-05",
+      "decidedBy": "per Robert via Gradebook",
+      "reason": "The 3:30 run only raises and needs no one; a manual apply needs Robert's yes; nothing writes grades while a class is in session.",
+      "params": {
+        "scheduled": { "time": "15:30", "timezone": "America/New_York", "mode": "raises_only", "automatic": true },
+        "manualApply": { "requires": ["robert_yes_in_chat", "apply_token"] },
+        "noApplyDuringBlocks": ["C", "D", "G"],
+        "blockTimesSource": "lib/class-log-health.js WEEKLY (copied from school/class-log/schedule.lehs-sy2627.json)",
+        "blockTimes": {
+          "C": { "1": ["09:55", "10:55"], "2": ["11:05", "13:14"], "4": ["11:05", "13:14"] },
+          "D": { "1": ["11:00", "13:09"], "3": ["13:29", "14:30"], "5": ["11:00", "13:11"] },
+          "G": { "2": ["13:20", "14:30"], "3": ["10:32", "11:12"], "4": ["13:20", "14:30"], "5": ["09:55", "10:55"] }
+        },
+        "TODO_overrides": "Day-specific schedule overrides and days off live on the roster server (GET /teacher/schedule-overrides); the offline push CLI only checks the weekly table."
+      }
+    },
+    {
+      "id": "quiz-makeup",
+      "title": "Quiz make-up skills",
+      "decidedOn": "2026-12-05",
+      "decidedBy": "per Robert via Gradebook",
+      "reason": "A quiz make-up is a short, fair IXL path: the skills the quiz tested, the same in every section, all-or-nothing at SmartScore 60.",
+      "params": {
+        "minSkills": 1,
+        "maxSkills": 3,
+        "selectionOrder": ["quiz_coverage", "closeness"],
+        "sameSkillsAllSections": true,
+        "makeupPageMirrorsDescription": true,
+        "partialCredit": false,
+        "threshold": 60,
+        "credit": "all_listed_skills_at_threshold_makes_quiz_100",
+        "picksSource": "data/a2-lesson-skills.json quizMakeup"
+      }
+    },
+    {
+      "id": "no-roster-commit",
+      "title": "Never commit roster data",
+      "decidedOn": "2026-12-05",
+      "decidedBy": "per Robert via Gradebook",
+      "reason": "Student names, usernames and scores stay on Athena only.",
+      "params": { "forbiddenPathPrefixes": ["roster-local/"], "forbiddenGlobs": ["*_roster.pdf"], "gitignoreMustContain": "roster-local" }
+    }
+  ]
+}
