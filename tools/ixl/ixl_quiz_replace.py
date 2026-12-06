@@ -1,7 +1,10 @@
-"""Decide who earns the IXL quiz replacement (Sep 28 2026 rule).
+"""Decide quiz make-up scores from IXL SmartScores (Robert 2026-12-05).
 
-Rule: SmartScore 80+ on EVERY listed skill replaces the lesson quiz score with full
-marks (20/20). Reads the saved analytics JSON per skill (roster-local/ixl-<CODE>-<date>.json,
+Rule: make-up % = min(100, avg(full SmartScore over the listed skills, unpracticed=0) / 60 x 100).
+It replaces the quiz score only if it is higher. This CLI is manual; the 3:30 ixl_digest path
+does not call it (digest writes engagement/assignment columns only).
+
+Reads the saved analytics JSON per skill (roster-local/ixl-<CODE>-<date>.json,
 shape {"table": [{firstName, lastName, score, questionsAnswered, last}]}) and the section
 roster view (roster-local/roster-view-Period<S>.csv), prints one row per student, and
 writes roster-local/quiz/<date>-Period<S>-ixl-replace.json with the qualifiers.
@@ -13,6 +16,9 @@ import csv, json, re, sys, unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+import sys as _sys
+_sys.path.insert(0, str(ROOT / 'tools'))
+import quiz_makeup_score as qms  # noqa: E402
 sys.stdout.reconfigure(encoding="utf-8")
 
 def norm(s):
@@ -53,19 +59,21 @@ def main():
         for code in codes:
             m = match(name, tables[code])
             scores[code] = None if m is None else m["score"]
-        qualifies = all(s is not None and s >= 80 for s in scores.values())
+        makeup_pct = qms.makeup_percent(list(scores.values()), threshold=60)
         current = quiz.get(name, {}).get("capped")
+        missing = name in quiz.get("_absent", []) or current is None
+        new_pts = qms.apply_if_higher(current, makeup_pct, max_points=20, current_missing=missing)
         cur_txt = "abs" if name in quiz.get("_absent", []) else (str(current) if current is not None else "  -")
-        result = "20 (IXL)" if qualifies else ("keep" if current is not None else "-")
+        result = f"{new_pts:g} (IXL {makeup_pct:g}%)" if new_pts is not None else ("keep" if current is not None else "-")
         print(f"{name:32} " + " ".join(f"{('-' if s is None else s):>5}" for s in scores.values()) + f"   {cur_txt:>4}  -> {result}")
-        out.append({"name": name, "scores": scores, "qualifies": qualifies, "currentQuiz": current})
-    qual = [o["name"] for o in out if o["qualifies"]]
-    lift = [o["name"] for o in out if o["qualifies"] and (o["currentQuiz"] is None or o["currentQuiz"] < 20)]
-    print(f"\nqualify: {len(qual)} of {len(roster)}; lifted to 20: {len(lift)} -> {', '.join(lift) or 'none'}")
+        out.append({"name": name, "scores": scores, "makeupPercent": makeup_pct,
+                    "newPoints": new_pts, "raised": new_pts is not None, "currentQuiz": current})
+    raised = [o["name"] for o in out if o["raised"]]
+    print(f"\nraised: {len(raised)} of {len(roster)} -> {', '.join(raised) or 'none'}")
     dest = ROOT / f"roster-local/quiz/{date}-Period{section}-ixl-replace.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    json.dump({"section": section, "date": date, "skills": codes, "rule": "SmartScore 80+ on every skill -> quiz 20/20",
-               "students": out, "lifted": lift}, open(dest, "w", encoding="utf8"), indent=2, ensure_ascii=False)
+    json.dump({"section": section, "date": date, "skills": codes, "rule": "min(100, avg(full SmartScores, unpracticed=0)/60*100), raise only",
+               "students": out, "raised": raised}, open(dest, "w", encoding="utf8"), indent=2, ensure_ascii=False)
     print("wrote", dest.relative_to(ROOT))
 
 if __name__ == "__main__":

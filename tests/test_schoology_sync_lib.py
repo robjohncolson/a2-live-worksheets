@@ -345,7 +345,7 @@ class TestA2LedgerHelpers(unittest.TestCase):
         self.assertIn('<a href="https://www.ixl.com/math/algebra-2/transformations-of-quadratic-functions"', eng)
         self.assertIn("SmartScore 70", lib.assignment_description("ixl_assignment", ixl_codes=["URV"]))
         self.assertIn("Try It 5", lib.assignment_description("try_it", lesson="2-1", try_it=5))
-        self.assertIn("full replacement", lib.assignment_description("quiz", lesson="2-1", ixl_codes=["KQL"]))
+        self.assertIn("only if it's higher", lib.assignment_description("quiz", lesson="2-1", ixl_codes=["KQL"]))
 
 
 if __name__ == '__main__':

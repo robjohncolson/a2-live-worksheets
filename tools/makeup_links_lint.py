@@ -239,7 +239,12 @@ class Lint:
                 self._quiz(sec, nid, les, t, e, ix, hrefs, desc)
             for c in ix:
                 if c.startswith("?"):
-                    self.F("MED", sec, t, "L8", f"URL slug not in the lesson-skills map: {c[1:]}", nid)
+                    legacy = self._known_legacy(t, c[1:])
+                    if legacy:
+                        self.F("INFO", sec, t, "L8",
+                               f"known legacy item (decided {legacy['decidedOn']}): URL slug not in the lesson-skills map: {c[1:]}", nid)
+                    else:
+                        self.F("MED", sec, t, "L8", f"URL slug not in the lesson-skills map: {c[1:]}", nid)
             self._link_text(sec, nid, t, desc)
             if is_ixl_item and not (e.get("due") or "").strip():
                 self.F("LOW", sec, t, "L9", "due date blank in Schoology", nid)
@@ -250,6 +255,7 @@ class Lint:
         self._cross_section(quiz_sets)
         self._makeup_pages_titled()
         self._snapshot_ledger()
+        self._due_vs_ledger()
         self._web_jams(jam_sets)
         self._staleness()
         if self.check_urls:
@@ -295,6 +301,36 @@ class Lint:
             if mm and slug_code and mm.group(1) != slug_code:
                 self.F("MED", sec, t, "L7", f"link text code {mm.group(1)} does not match URL skill {slug_code}", nid)
 
+
+    def _known_legacy(self, title: str, slug: str):
+        """A rules-file legacy entry (rule no-naked-missing knownLegacyItems) matching this title and slug."""
+        for item in gr.params(self.rules, "no-naked-missing").get("knownLegacyItems") or []:
+            if title.startswith(item["titlePrefix"]) and (not item.get("slug") or item["slug"] == slug):
+                return item
+        return None
+
+    @staticmethod
+    def _one_skill_equivalent_wording(text: str) -> bool:
+        """Older one-skill form: a lower SmartScore counts as that score out of 60 (and only if higher)."""
+        t = text or ""
+        return bool(re.search(r"counts as that score out of\s*60", t, re.I))
+
+    @classmethod
+    def _averaged_rule_wording(cls, text: str, n_skills: int) -> bool:
+        """True if the description states the decided averaged / raise-only rule.
+
+        For a single skill, the older 'counts as that score out of 60' wording is equivalent
+        and is accepted (same number: SmartScore / 60 * 100, capped at 100%, only if higher).
+        """
+        t = text or ""
+        if n_skills <= 1 and cls._one_skill_equivalent_wording(t):
+            return True
+        has_avg = bool(re.search(r"average of your SmartScores|your make-up score is your SmartScore", t, re.I))
+        has_out = bool(re.search(r"out of\s*60", t, re.I))
+        has_cap = bool(re.search(r"up to 100\s*%", t, re.I))
+        has_raise = bool(re.search(r"only if it'?s higher|if that is higher", t, re.I))
+        return has_avg and has_out and has_cap and has_raise
+
     def _quiz(self, sec, nid, les, t, e, ix, hrefs, desc):
         pick = self.picks.get(les)
         clean = sorted(set(c for c in ix if not c.startswith("?")))
@@ -306,13 +342,23 @@ class Lint:
             self.F("HIGH", sec, t, "L2", f"links {clean} != recorded picks {sorted(pick['codes'])}", nid)
         text = html.unescape(re.sub(r"<[^>]+>", " ", desc))
         if ix:
-            for need in (f"SmartScore {self.threshold}", "Raise your grade on IXL"):
+            for need in ("Raise your grade on IXL",):
                 if need not in text:
                     self.F("MED", sec, t, "L7", f"description missing required phrase '{need}'", nid)
-            if pick and len(pick["codes"]) > 1 and f"all {len(pick['codes'])}" not in text:
-                self.F("MED", sec, t, "L7", f"credit rule should say 'all {len(pick['codes'])}'", nid)
-            if re.search(r"counts as that score out of|becomes \d+%\)|partial", text, re.I) and not (pick or {}).get("partialCredit"):
-                self.F("MED", sec, t, "L7", "partial-credit wording, but rule quiz-makeup has no partial credit", nid)
+            if pick:
+                n = len(pick["codes"])
+                if not self._averaged_rule_wording(text, n):
+                    self.F("MED", sec, t, "L7",
+                           "description missing the averaged make-up rule "
+                           "(average of SmartScores, out of 60, up to 100%, only if higher)", nid)
+            else:
+                # No recorded pick (L14). Do not invent skills. The older one-skill wording
+                # ("a lower SmartScore counts as that score out of 60") is equivalent for a
+                # single skill, so it is not flagged.
+                if not self._one_skill_equivalent_wording(text) and not self._averaged_rule_wording(text, 1):
+                    self.F("MED", sec, t, "L7",
+                           "description missing make-up rule wording (averaged, or the older "
+                           "one-skill 'counts as that score out of 60' form)", nid)
         # Make-up Page(s) linked from the quiz
         for h in hrefs:
             pm = PAGE_HREF_RE.search(h)
@@ -409,6 +455,52 @@ class Lint:
                     self.F("MED", sec, c.get("title") or "", "L10", f"nid {n} in Schoology snapshot but not in the inventory", n)
                     if JAM_CODE_ONLY_RE.match(c.get("title") or ""):
                         self.F("LOW", sec, c.get("title") or "", "L11", "Group Jam title has the code but no skill name", n)
+
+
+    @staticmethod
+    def _parse_due(raw) -> Optional[str]:
+        """Normalize a due date to YYYY-MM-DD, or None if blank/unparseable."""
+        s = str(raw or "").strip()
+        if not s:
+            return None
+        m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", s)
+        if m:
+            return s
+        m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", s)
+        if m:
+            mo, d, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            if y < 100:
+                y += 2000
+            return f"{y:04d}-{mo:02d}-{d:02d}"
+        return None
+
+    def _due_vs_ledger(self):
+        """Read-only: compare inventory due dates to the ledger. Never writes."""
+        if not self.ledger:
+            return
+        cols = self.ledger.get("columns") or {}
+        by_nid = {}
+        for col in cols.values():
+            if not isinstance(col, dict):
+                continue
+            nid = str(col.get("schoologyNid") or col.get("nid") or "").strip()
+            if nid:
+                by_nid[(str(col.get("section") or "").upper(), nid)] = col
+        for sec, nid, e in self.items():
+            inv_due = self._parse_due(e.get("due"))
+            col = by_nid.get((sec, str(nid)))
+            if not col:
+                continue
+            led_due = self._parse_due(col.get("dueDate") or col.get("due"))
+            if inv_due and led_due and inv_due != led_due:
+                self.F("INFO", sec, e.get("title") or "", "L16",
+                       f"Schoology due {inv_due} != ledger due {led_due}", nid)
+            elif inv_due and not led_due:
+                self.F("INFO", sec, e.get("title") or "", "L16",
+                       f"Schoology due {inv_due} is not in the ledger", nid)
+            elif led_due and not inv_due:
+                self.F("INFO", sec, e.get("title") or "", "L16",
+                       f"ledger due {led_due} but Schoology due is blank", nid)
 
     def _web_jams(self, jam_sets):
         for les, per in sorted(jam_sets.items()):

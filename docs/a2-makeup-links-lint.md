@@ -7,7 +7,7 @@ Branch `makeup-links-lint` (2026-12-05). Read-only checks. Nothing here writes t
 | File | What it is |
 |---|---|
 | `data/grading-rules.json` | Versioned, decided grading rules. Each has `id`, `decidedOn`, `decidedBy`, a one-line `reason`, and checkable `params`. Code enforces these; AI is only for undecided questions. |
-| `data/a2-lesson-skills.json` → `quizMakeup` | Per-lesson quiz make-up picks (codes, threshold 60, rule `all`, no partial credit, per-section taken dates and Make-up Pages). Only 2-1 is recorded. Lessons without a pick are reported (L14), never guessed. |
+| `data/a2-lesson-skills.json` → `quizMakeup` | Per-lesson quiz make-up picks (codes, threshold 60, rule `all`, no partial credit, per-section taken dates and Make-up Pages). Only 2-1 is recorded (averaged SmartScore rule, raise only). Lessons without a pick are reported (L14), never guessed. |
 | `tools/grading_rules.py` | Loads and validates rules and picks; `blocks_now()` for the class-block window. |
 | `tools/makeup_templates.py` | Deterministic titles, quiz descriptions and Make-up Page bodies. The same inputs give byte-identical output in C, D and G. The only per-section facts are the taken date and the Make-up Page link. Links use Schoology's stored attribute order (`target` before `rel`), so live text compares byte for byte. |
 | `tools/schoology_inventory.py` | READ-ONLY inventory: assignment edit forms (title, points, category, due date, description), Make-up Pages, and Q2 `Make-up:` pages. Pages are fetched with credentialed GETs via CDP `Network.loadNetworkResource` for an existing Schoology tab, then parsed in-page with no clicks, typing or navigation. Works when Edge has the tab asleep. Never launches Edge. Writes `roster-local/gradebook/lint/inventory-<stamp>.json`. Prints counts only. |
@@ -26,7 +26,9 @@ HIGH (blocks an apply for that section; `ALL` blocks every section):
 
 MED: L5 403/429/unreachable; L6 page drift or a `Make-up:` page with no IXL link; L7 wording (missing "SmartScore 60", "all N", partial-credit wording, link-text code ≠ slug, template drift); L8 unknown slug; L14 no recorded pick; L15 inventory older than 24 h; RULE points, category, or no-naked-missing.
 
-LOW/INFO: L9 blank due date; L10 snapshot, ledger and inventory disagree; L11 title forms; L12 ledger descriptions without links; L13 Web Jam skill sets differ.
+LOW/INFO: L9 blank due date; L10 snapshot, ledger and inventory disagree; L11 title forms; L12 ledger descriptions without links; L13 Web Jam skill sets differ; L16 Schoology due date differs from the ledger (read-only; never written automatically).
+
+L7 (MED): a recorded quiz pick must use the averaged make-up wording (average of SmartScores, out of 60, up to 100%, only if higher). For a single skill, the older 'a lower SmartScore counts as that score out of 60' wording is equivalent and is not flagged. Quizzes with no recorded pick (L14) are not guessed.
 
 ## CLI (from the checkout root, system `python`)
 

@@ -7,11 +7,11 @@ CATALOG = {
     for c in ("AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG")
 }
 PICKS = {
-    "9-1": {"codes": ["AAA", "BBB", "CCC"], "threshold": 60, "rule": "all", "partialCredit": False,
+    "9-1": {"codes": ["AAA", "BBB", "CCC"], "threshold": 60, "rule": "average", "partialCredit": True,
             "topic": "Fake Topic", "taken": {"C": "2026-11-17", "D": "2026-11-23", "G": "2026-11-19"},
             "makeupPages": {"G": {"nid": "900001", "title": "Make-up: 9-1 Lesson Quiz (Nov 19)"}},
             "decidedOn": "2026-12-05", "decidedBy": "test", "reason": "fake"},
-    "9-2": {"codes": ["DDD"], "threshold": 60, "rule": "all", "partialCredit": False, "topic": "Single",
+    "9-2": {"codes": ["DDD"], "threshold": 60, "rule": "average", "partialCredit": True, "topic": "Single",
             "taken": {"C": "2026-12-07", "D": "2026-12-08", "G": "2026-12-09"},
             "decidedOn": "2026-12-05", "decidedBy": "test", "reason": "fake"},
 }
