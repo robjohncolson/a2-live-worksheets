@@ -92,10 +92,14 @@ def plan_ledger_push(
     columns.sort(key=lambda c: (c.get("dueDate") or "", c.get("columnKey") or ""))
 
     live_by_title = {}
+    live_by_nid = {}
     live_cells = {}
     if live_snapshot:
         for lc in live_snapshot.get("columns") or []:
-            live_by_title[lc.get("title")] = lc.get("columnKey")
+            if lc.get("nid"):
+                live_by_nid[str(lc["nid"])] = lc.get("columnKey")
+            # Normalised key: a leaked ", N out of M points" tail must not break matching.
+            live_by_title[ops.normalize_column_title(lc.get("title"))] = lc.get("columnKey")
         live_cells = live_snapshot.get("cells") or {}
 
     create_columns = []
@@ -105,7 +109,14 @@ def plan_ledger_push(
     planned_desc = {}
     for col in columns:
         ck = col["columnKey"]
-        existing_id = col.get("schoologyAssignmentId") or live_by_title.get(col.get("title"))
+        # Resolve the CURRENT grid index (what cells are read/written by): stable nid first, then
+        # normalised title, then the stored index (may be stale; only trusted without a live read).
+        nid = col.get("schoologyNid")
+        existing_id = (
+            (live_by_nid.get(str(nid)) if nid else None)
+            or live_by_title.get(ops.normalize_column_title(col.get("title")))
+            or col.get("schoologyAssignmentId")
+        )
         desc = col.get("description") or lib.assignment_description(
             col.get("kind", "try_it"),
             title=col.get("title", ""),
@@ -276,7 +287,7 @@ def apply_ledger_push(cdp, ledger: dict, section: str, *, uid_map: Optional[dict
     mps = ops.list_marking_periods(cdp, course_id)
     students_by_uid = {str(s.get("studentId")): s for s in snap.get("students") or []}
 
-    created_ids = {}
+    created_nids = {}
     errors = []
     for col in plan["createColumns"]:
         cat_id = cats.get(col["category"])
@@ -297,24 +308,42 @@ def apply_ledger_push(cdp, ledger: dict, section: str, *, uid_map: Optional[dict
         if not res.get("ok"):
             errors.append(f"Failed creating {col['columnKey']}: {res.get('error')}")
             continue
-        aid = res.get("assignment_id")
+        aid = res.get("assignment_id")  # the assignment NODE id (nid), not a grid index
         if aid:
-            created_ids[col["columnKey"]] = str(aid)
+            created_nids[col["columnKey"]] = str(aid)
             col_rec = ledger["columns"][f"{sec}/{col['columnKey']}"]
-            col_rec["schoologyAssignmentId"] = str(aid)
+            col_rec["schoologyNid"] = str(aid)
             col_rec["syncedTitle"] = col["title"]
             col_rec["syncedCategory"] = col["category"]
             col_rec["syncedMaxPoints"] = col["points"]
             ops.move_assignments_into_folder(cdp, course_id, only_nids={str(aid)})
+
+    # Newly created columns: resolve their live grid index from the nid (the cell-addressing key).
+    created_ids = {}
+    if created_nids:
+        cdp.attach_url(ops.gradebook_url(course_id), wait_ms=3500)
+        ops.inject_helpers(cdp)
+        nid_to_index = {str(m.get("nid")): k for k, m in (ops._read_column_meta(cdp) or {}).items() if m.get("nid")}
+        for ck, nid in created_nids.items():
+            col_rec = ledger["columns"][f"{sec}/{ck}"]
+            idx = nid_to_index.get(nid) or ops.find_assignment_id_by_title(cdp, col_rec["title"])
+            if idx is None:
+                errors.append(f"Could not resolve grid index for new column {ck} (nid {nid})")
+                continue
+            created_ids[ck] = str(idx)
+            col_rec["schoologyAssignmentId"] = str(idx)
 
     snap_col_by_id = {str(sc.get("columnKey")): sc for sc in (snap.get("columns") or [])}
     for ck, aid in plan["reuseColumns"].items():
         col_rec = ledger["columns"].get(f"{sec}/{ck}")
         if not col_rec:
             continue
-        if not col_rec.get("schoologyAssignmentId"):
-            col_rec["schoologyAssignmentId"] = str(aid)
+        # aid is the live grid index resolved in plan_ledger_push; refresh the stored one and
+        # stamp the stable nid from the live snapshot.
+        col_rec["schoologyAssignmentId"] = str(aid)
         sc = snap_col_by_id.get(str(aid)) or {}
+        if sc.get("nid"):
+            col_rec["schoologyNid"] = str(sc["nid"])
         if col_rec.get("syncedTitle") is None:
             col_rec["syncedTitle"] = sc.get("title") or col_rec.get("title")
         if col_rec.get("syncedCategory") is None:

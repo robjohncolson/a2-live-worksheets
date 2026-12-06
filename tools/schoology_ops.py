@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import time
 from typing import Optional
 
@@ -613,6 +614,21 @@ def add_assignment(
             "error": None if created else "create not confirmed (best-effort; reconcile via re-sync)"}
 
 
+def _bring_page_to_front(cdp) -> None:
+    """Foreground the page + emulate focus (idempotent, best effort).
+
+    Chromium drops trusted input (coordinate clicks, key events) on a page whose visibilityState is
+    'hidden'. The scheduled rig launches Edge behind other windows, so the delete-confirm Delete click
+    silently did nothing until the window was brought to the front (found live 2026-12-05 during the
+    MP2 grade-only -> assignment conversion). Same remedy as write_grade_to_cell / set_cell_missing.
+    """
+    try:
+        cdp.send("Page.bringToFront", {})
+        cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": True})
+    except Exception:  # noqa: BLE001 -- best effort; delete verification below is the real gate
+        pass
+
+
 def delete_assignment(cdp: EdgeCDP, nid: str, *, course_id: Optional[str] = None,
                       title: Optional[str] = None) -> dict:
     """Delete an assignment by its node id (P2b RE, 2026-05-30).
@@ -635,9 +651,13 @@ def delete_assignment(cdp: EdgeCDP, nid: str, *, course_id: Optional[str] = None
     assignment is a no-op, so the retry is safe.
     """
     for _ in range(3):
-        cdp.attach_url(f"{SCHOOLOGY_BASE}/assignment/delete/{nid}", wait_ms=3000)
+        # Foreground BEFORE navigating (proven order in Gradebook's working a2-convert.py
+        # do_delete_nid) and again once the confirm form has loaded.
+        _bring_page_to_front(cdp)
+        cdp.attach_url(f"{SCHOOLOGY_BASE}/assignment/delete/{nid}", wait_ms=3500)
         if not cdp.eval_js("!!document.querySelector('form#s-grade-item-delete-form')"):
             return {"ok": True, "error": None}  # gone (deleted, or never existed)
+        _bring_page_to_front(cdp)
         # Coordinate click (NOT a JS .click()): the Drupal delete-confirm form
         # does not submit on el.click() (verified 2026-05-31), unlike the add
         # form. The button is short / in view, so no below-the-fold miss here.
@@ -645,24 +665,37 @@ def delete_assignment(cdp: EdgeCDP, nid: str, *, course_id: Optional[str] = None
             "(function(){var el=document.querySelector('input#edit-submit');"
             "if(el)el.scrollIntoView({block:'center',inline:'center'});})()"
         )
-        time.sleep(0.3)
+        time.sleep(0.5)
         rect = cdp.eval_js(
             "(function(){var el=document.querySelector('input#edit-submit');"
             "if(!el)return null;var r=el.getBoundingClientRect();"
             "return {x:r.left+r.width/2,y:r.top+r.height/2};})()"
         )
         if rect:
+            # Hover first: without a real mouseMoved over the button the confirm click is dropped
+            # (Gradebook's working do_delete_nid does the same, then waits 0.3 s before clicking).
+            try:
+                cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": rect["x"], "y": rect["y"]})
+            except Exception:  # noqa: BLE001 -- best effort; verification below is the real gate
+                pass
+            time.sleep(0.3)
             cdp.click(int(rect["x"]), int(rect["y"]))
-            time.sleep(2.5)
+            time.sleep(3.0)
 
-    # Final verify. Prefer gradebook truth when we have the course + title: the
-    # column is gone iff find_assignment_id_by_title returns None. (The
-    # confirm-form check below is a known false-negative -- see the docstring.)
-    if course_id and title:
+    # Final verify. Prefer gradebook truth when we have the course: the column is gone iff its NID
+    # no longer appears in a column header (nid is exact -- a same-titled replacement column, as in
+    # the grade-only -> assignment conversion, must not read as "still present"). If no nids can be
+    # read, fall back to the title (find_assignment_id_by_title). The confirm-form check below is a
+    # known false-negative -- see the docstring.
+    if course_id and (title or nid):
         for _ in range(3):
             cdp.attach_url(gradebook_url(course_id), wait_ms=4000)
             inject_helpers(cdp)
-            if find_assignment_id_by_title(cdp, title) is None:
+            live_nids = {str(m.get("nid")) for m in (_read_column_meta(cdp) or {}).values() if m.get("nid")}
+            if live_nids:
+                if str(nid) not in live_nids:
+                    return {"ok": True, "error": None}
+            elif not title or find_assignment_id_by_title(cdp, title) is None:
                 return {"ok": True, "error": None}
             time.sleep(0.5)
         return {"ok": False, "error": "assignment still present in gradebook after delete retries"}
@@ -1057,46 +1090,108 @@ def _read_column_titles(cdp: EdgeCDP) -> dict:
     return {k: v["title"] for k, v in meta.items() if v.get("title")}
 
 
+_GRADE_TAIL_RE = re.compile(r"^\s*(?:[0-9]+(?:\.[0-9]+)?|--|\u2014)?\s*out of\s+([0-9]+(?:\.[0-9]+)?)\s+points?\s*$", re.IGNORECASE)
+_STATUS_SEGMENTS = {"missing", "excused", "incomplete", "exempt", "late"}
+
+
+_TITLE_GRADE_TAIL_RE = re.compile(r",\s*(?:[0-9]+(?:\.[0-9]+)?|--|\u2014)?\s*out of\s+[0-9]+(?:\.[0-9]+)?\s+points?(?:\s*,\s*(?:missing|excused|incomplete|exempt|late))*\s*$", re.IGNORECASE)
+
+
+def strip_grade_tail(title) -> str:
+    """Drop a leaked ', <grade> out of <N> points' (+ status) tail from a column title."""
+    return _TITLE_GRADE_TAIL_RE.sub("", str(title or "")).strip()
+
+
+def normalize_column_title(title) -> str:
+    """Matching key for column titles: grade tail stripped, trimmed, lower-cased."""
+    return strip_grade_tail(title).strip().lower()
+
+
+def parse_cell_aria_label(aria: str) -> dict:
+    """Split a row-0 grid cell aria-label into {title, points}.
+
+    Format: "<student>, <title>[, <grade> out of <pts> points][, <status>]" where status
+    is e.g. "Missing". The old positional parse (drop the LAST segment when there are 3+)
+    leaked ", 0 out of N points" into titles and lost the points whenever a trailing
+    status segment followed the tail (Missing cells), and it truncated comma titles on
+    blank cells. Here the "out of N points" segment is located by pattern; everything
+    from it onward is dropped, then any stray trailing status segments are stripped.
+    The student prefix is assumed to have no comma (true for the roster display names).
+    """
+    parts = str(aria or "").split(", ")
+    if len(parts) < 2:
+        return {"title": None, "points": None}
+    points = None
+    cut = len(parts)
+    for j in range(len(parts) - 1, 0, -1):
+        m = _GRADE_TAIL_RE.match(parts[j])
+        if m:
+            points = float(m.group(1))
+            points = int(points) if points.is_integer() else points
+            cut = j
+            break
+    title_parts = parts[1:cut]
+    while title_parts and title_parts[-1].strip().lower() in _STATUS_SEGMENTS:
+        title_parts.pop()
+    title = ", ".join(title_parts).strip()
+    return {"title": title or None, "points": points}
+
+
 def _read_column_meta(cdp: EdgeCDP) -> dict:
-    """Return {columnKey: {title, points, category}} from row-0 aria-labels and column headers."""
+    """Return {columnKey: {title, points, category, nid}} for the live gradebook.
+
+    columnKey is the grid data-x (a 0-based column INDEX, not the assignment nid).
+    Titles come from the column HEADER aria-label when available (clean, no grade tail);
+    the row-0 cell aria-label is parsed with parse_cell_aria_label for points and as a
+    title fallback. nid is read from the header action-menu link "/assignment/<nid>"
+    and joined to cells by aria-colindex (verified live 2026-12-05: data-x = colindex - 4).
+    """
     res = cdp.eval_js(
         "(function(){"
         "  var out = {};"
+        "  var ciToX = {};"
         "  var cells = document.querySelectorAll('[role=\"gridcell\"][data-y=\"0\"][data-x]');"
         "  for (var i = 0; i < cells.length; i++) {"
         "    var k = cells[i].getAttribute('data-x') || '';"
-        "    var al = cells[i].getAttribute('aria-label') || '';"
-        "    var parts = al.split(', ');"
-        "    if (k && parts.length >= 2) {"
-        "      var tail = parts.length > 2 ? parts[parts.length - 1] : '';"
-        "      var mPts = tail.match(/out of (\\d+(?:\\.\\d+)?)/i);"
-        "      out[k] = {"
-        "        title: parts.slice(1, parts.length > 2 ? -1 : undefined).join(', '),"
-        "        points: mPts ? parseFloat(mPts[1]) : null,"
-        "        category: null"
-        "      };"
-        "    }"
+        "    if (!k) continue;"
+        "    out[k] = { aria: cells[i].getAttribute('aria-label') || '', category: null, headerTitle: null, nid: null };"
+        "    var ci = cells[i].getAttribute('aria-colindex');"
+        "    if (ci) ciToX[ci] = k;"
         "  }"
-        "  var hdrs = document.querySelectorAll('[role=\"columnheader\"][data-x], [data-col-id]');"
+        "  var hdrs = document.querySelectorAll('[role=\"columnheader\"]');"
         "  for (var j = 0; j < hdrs.length; j++) {"
-        "    var hk = hdrs[j].getAttribute('data-x') || hdrs[j].getAttribute('data-col-id') || '';"
+        "    var h = hdrs[j];"
+        "    var hk = ciToX[h.getAttribute('aria-colindex')] || h.getAttribute('data-x') || h.getAttribute('data-col-id') || '';"
         "    if (!hk) continue;"
-        "    if (!out[hk]) out[hk] = { title: hk, points: null, category: null };"
-        "    var ptsEl = hdrs[j].querySelector('.max-points, [data-max-points]');"
-        "    if (ptsEl && out[hk].points === null) {"
+        "    if (!out[hk]) out[hk] = { aria: '', category: null, headerTitle: null, nid: null };"
+        "    var links = h.querySelectorAll('a[href]');"
+        "    for (var l = 0; l < links.length; l++) {"
+        "      var mm = (links[l].getAttribute('href') || '').match(/^\\/assignment\\/(\\d+)$/);"
+        "      if (mm) { out[hk].nid = mm[1]; out[hk].headerTitle = h.getAttribute('aria-label') || null; break; }"
+        "    }"
+        "    var ptsEl = h.querySelector('.max-points, [data-max-points]');"
+        "    if (ptsEl && out[hk].hdrPoints === undefined) {"
         "      var pTxt = ptsEl.getAttribute('data-max-points') || ptsEl.textContent || '';"
         "      var mp = pTxt.match(/(\\d+(?:\\.\\d+)?)/);"
-        "      if (mp) out[hk].points = parseFloat(mp[1]);"
+        "      if (mp) out[hk].hdrPoints = parseFloat(mp[1]);"
         "    }"
-        "    var catEl = hdrs[j].querySelector('.category-title, [data-category]');"
+        "    var catEl = h.querySelector('.category-title, [data-category]');"
         "    if (catEl && !out[hk].category) {"
         "      out[hk].category = (catEl.getAttribute('data-category') || catEl.textContent || '').trim() || null;"
         "    }"
         "  }"
         "  return out;"
         "})()"
-    )
-    return res or {}
+    ) or {}
+    if not isinstance(res, dict):
+        res = {}
+    meta = {}
+    for k, raw in res.items():
+        parsed = parse_cell_aria_label(raw.get("aria"))
+        title = raw.get("headerTitle") or parsed["title"] or k
+        points = parsed["points"] if parsed["points"] is not None else raw.get("hdrPoints")
+        meta[k] = {"title": title, "points": points, "category": raw.get("category"), "nid": raw.get("nid")}
+    return meta
 
 
 def snapshot_gradebook(cdp: EdgeCDP, course_id: str) -> dict:
@@ -1112,6 +1207,9 @@ def snapshot_gradebook(cdp: EdgeCDP, course_id: str) -> dict:
             "title": (meta.get(c["columnKey"]) or {}).get("title") or c["columnKey"],
             "points": (meta.get(c["columnKey"]) or {}).get("points"),
             "category": (meta.get(c["columnKey"]) or {}).get("category"),
+            # Stable assignment node id (the grid columnKey is only a 0-based INDEX that shifts
+            # when columns are added, deleted or reordered).
+            "nid": (meta.get(c["columnKey"]) or {}).get("nid"),
         }
         for c in cols
     ]
