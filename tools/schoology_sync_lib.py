@@ -158,9 +158,10 @@ def assignment_description(
         makeup_part = f'Make-up IXL skill(s): {ixl_html}. ' if ixl_html else ''
         return (
             f'<p><strong>{html.escape(lesson_part)} (20 pts).</strong> {makeup_part}'
-            'To make up or replace your quiz score, complete the assigned IXL make-up skill(s) '
-            'and send a screenshot via Schoology message for verification '
-            '(full replacement, never lowers your grade).</p>'
+            'To make up or raise your quiz score, complete the assigned IXL make-up skill(s) '
+            'and send a screenshot via Schoology message for verification. '
+            "Your make-up score is the average of those skills' SmartScores, out of 60, up to 100%; "
+            "it replaces your quiz score only if it's higher.</p>"
         )
     if kind == 'topic_assessment':
         test_label = title or 'Unit Assessment'

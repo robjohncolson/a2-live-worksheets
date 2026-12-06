@@ -84,10 +84,11 @@ def validate_pick(lesson: str, pick: dict, rules_doc: dict) -> list[str]:
         problems.append(f"{lesson}: duplicate codes")
     if int(pick.get("threshold") or 0) != int(qp["threshold"]):
         problems.append(f"{lesson}: threshold {pick.get('threshold')} != {qp['threshold']}")
-    if bool(pick.get("partialCredit")) and not qp["partialCredit"]:
-        problems.append(f"{lesson}: partial credit is not allowed")
-    if pick.get("rule") != "all":
-        problems.append(f"{lesson}: credit rule must be 'all'")
+    if qp.get("partialCredit") and pick.get("partialCredit") is False:
+        problems.append(f"{lesson}: pick still has partialCredit false; rule quiz-makeup is average / raise-only")
+    want_rule = "average" if qp.get("credit") == "average" or qp.get("partialCredit") else "all"
+    if pick.get("rule") != want_rule:
+        problems.append(f"{lesson}: credit rule must be {want_rule!r}")
     for k in ("decidedOn", "decidedBy", "reason"):
         if not pick.get(k):
             problems.append(f"{lesson}: pick record missing {k}")

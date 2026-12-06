@@ -5,7 +5,7 @@ plus the per-lesson picks (data/a2-lesson-skills.json quizMakeup). No free-form 
 inputs always give byte-identical output, in every section. The only per-section inputs are
 facts (the date the section took the quiz, and a section's Make-up Page link if it has one).
 
-Formats follow the 2-2 quiz descriptions and Gradebook's 2-1 drafts (rules draft section 7).
+Quiz / Make-up Page wording follows the live 2-1 text finalized by Gradebook on 2026-12-05 (averaged SmartScore rule). Group Jam descriptions are unchanged.
 Group Jam descriptions reuse schoology_sync_lib.assignment_description('ixl_engagement'),
 the generator the push path already uses for new columns.
 
@@ -52,11 +52,20 @@ def _first_paragraph(lesson: str, pick: dict, catalog: dict, threshold: int, tak
     head += f", taken {taken}." if taken else "."
     if len(codes) == 1:
         s = _skill(codes[0], catalog)
-        target = f"reach SmartScore {threshold} on IXL {codes[0]} ({html.escape(s['name'], quote=False)})"
+        grade = (
+            f"your make-up score is your SmartScore on IXL {codes[0]} "
+            f"({html.escape(s['name'], quote=False)}), out of {threshold}, up to 100%."
+        )
     else:
-        target = f"reach SmartScore {threshold} on all {len(codes)} IXL skills below"
-    return (f'<p dir="ltr">{head} Raise your grade: {target} and your quiz becomes 100%. '
-            f'Missed it? See Mr. Colson to make it up.</p>')
+        grade = (
+            f"your make-up score is the average of your SmartScores on these {len(codes)} skills, "
+            f"out of {threshold}, up to 100%. For example, an average of 45 is 75%."
+        )
+    return (
+        f'<p dir="ltr">{head} Raise your grade: {grade} '
+        f"A skill you haven't practiced counts as 0. It replaces your quiz score only if it's higher. "
+        f"Missed it? See Mr. Colson to make it up.</p>"
+    )
 
 
 def quiz_block(lesson: str, pick: dict, catalog: dict, *, threshold: int = 60, taken: Optional[str] = None) -> str:

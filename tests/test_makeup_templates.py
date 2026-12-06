@@ -13,8 +13,8 @@ RULES = gr.load_rules()
 
 # Gradebook's approved 2-1 C draft (teacher content), the reference format for multi-skill quizzes, in the
 # attribute order Schoology stores (target before rel), so live text can be compared byte for byte.
-DRAFT_2_1_C = (
-    '<p dir="ltr">2-1 Lesson Quiz: Vertex Form, taken Tue 11/17. Raise your grade: reach SmartScore 60 on all 3 IXL skills below and your quiz becomes 100%. Missed it? See Mr. Colson to make it up.</p>\n'
+LIVE_2_1_C = (
+    '<p dir="ltr">2-1 Lesson Quiz: Vertex Form, taken Tue 11/17. Raise your grade: your make-up score is the average of your SmartScores on these 3 skills, out of 60, up to 100%. For example, an average of 45 is 75%. A skill you haven\'t practiced counts as 0. It replaces your quiz score only if it\'s higher. Missed it? See Mr. Colson to make it up.</p>\n'
     '<p dir="ltr"><strong>Raise your grade on IXL:</strong></p>\n'
     '<ul>\n'
     '<li><a href="https://www.ixl.com/math/algebra-2/transformations-of-quadratic-functions" target="_blank" rel="noreferrer noopener">IXL KQL: Transformations of quadratic functions</a></li>\n'
@@ -29,9 +29,9 @@ def _real_catalog():
     return lib.load_ixl_skill_catalog(str(ROOT))
 
 
-def test_2_1_renders_gradebook_draft_exactly():
+def test_2_1_renders_live_wording_byte_for_byte():
     pick = gr.load_quiz_makeup()["2-1"]
-    assert tpl.render_quiz_description("2-1", pick, _real_catalog(), "C") == DRAFT_2_1_C
+    assert tpl.render_quiz_description("2-1", pick, _real_catalog(), "C") == LIVE_2_1_C
 
 
 def test_2_1_g_has_page_link_and_page_mirrors_block():
@@ -60,15 +60,17 @@ def test_same_inputs_byte_identical_across_sections():
 
 def test_single_skill_format_inline_link():
     out = tpl.render_quiz_description("9-2", PICKS["9-2"], CATALOG, "C")
-    assert "reach SmartScore 60 on IXL DDD (Fake skill ddd) and your quiz becomes 100%" in out
+    assert "your make-up score is your SmartScore on IXL DDD (Fake skill ddd), out of 60, up to 100%" in out
     assert "<ul>" not in out
     assert out.splitlines()[1].startswith('<p dir="ltr"><strong>Raise your grade on IXL:</strong> <a href=')
 
 
-def test_no_partial_credit_wording_in_templates():
+def test_averaged_rule_wording_in_templates():
     out = tpl.render_quiz_description("9-1", PICKS["9-1"], CATALOG, "C")
-    assert "out of 60" not in out and "%)" not in out
-    assert "all 3 IXL skills" in out
+    assert "average of your SmartScores on these 3 skills, out of 60, up to 100%" in out
+    assert "A skill you haven't practiced counts as 0" in out
+    assert "only if it's higher" in out
+    assert "becomes 100%" not in out
 
 
 def test_taken_label():
