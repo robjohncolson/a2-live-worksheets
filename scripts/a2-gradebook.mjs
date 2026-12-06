@@ -8,9 +8,11 @@
 //   node scripts/a2-gradebook.mjs export-plan --section C [--ledger PATH] [--json]
 //   node scripts/a2-gradebook.mjs cross-check --section C --snapshot SNAP.json [--uid-map MAP.json] [--out DIFF.json] [--absorb] [--ledger PATH]
 //   node scripts/a2-gradebook.mjs pull --section C --snapshot SNAP.json [--uid-map MAP.json] [--out REPORT.json] [--auto-activate] [--prefer-schoology] [--no-import-columns] [--no-learn] [--dry-run] [--ledger PATH]
+//        [--inventory PATH|latest] [--inventory-max-age-hours N] [--no-due-dates]
+//        pull also carries Schoology due dates (from the newest fresh read-only inventory, default) into column dueDate.
 //   node scripts/a2-gradebook.mjs preferences [--approve RULE_ID] [--reject RULE_ID] [--set --kind K --key KEY --value VAL [--section S]] [--ledger PATH]
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   DEFAULT_LEDGER_PATH,
@@ -20,6 +22,7 @@ import {
   createEmptyLedger,
   createEmptyPreferences,
   crossCheckSnapshot,
+  dueDatesFromInventory,
   loadLedger,
   reconcileFromSchoology,
   saveLedger,
@@ -49,6 +52,38 @@ export function parseFlags(argv) {
 export function parseArgs(argv) {
   const [command, ...rest] = argv;
   return { command, flags: parseFlags(rest) };
+}
+
+/**
+ * Find the Schoology due dates for a pull: an explicit --inventory PATH, or (default / "latest") the newest
+ * inventory-*.json next to the ledger (roster-local/gradebook/lint) captured within the max age (24 h).
+ * Never throws and never fabricates: returns { dueDates, source, skipped } with a reason when unavailable.
+ */
+export function loadInventoryDueDates(flags, ledgerPath, section, now = new Date()) {
+  if (flags['no-due-dates']) return { dueDates: {}, source: null, skipped: 'disabled' };
+  const maxAgeHours = Number(flags['inventory-max-age-hours']) > 0 ? Number(flags['inventory-max-age-hours']) : 24;
+  let file = typeof flags.inventory === 'string' && flags.inventory !== 'latest' ? flags.inventory : null;
+  const explicit = Boolean(file);
+  if (!file) {
+    const dir = join(dirname(ledgerPath), 'lint');
+    const names = existsSync(dir)
+      ? readdirSync(dir).filter((n) => /^inventory-.*\.json$/.test(n)).sort()
+      : [];
+    if (!names.length) return { dueDates: {}, source: null, skipped: 'no-inventory' };
+    file = join(dir, names[names.length - 1]);
+  }
+  let inv;
+  try {
+    inv = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return { dueDates: {}, source: basename(file), skipped: 'unreadable' };
+  }
+  if (!explicit) {
+    const when = Date.parse(inv?.capturedAt || '');
+    if (!Number.isFinite(when)) return { dueDates: {}, source: basename(file), skipped: 'no-capture-time' };
+    if (now.getTime() - when > maxAgeHours * 3600 * 1000) return { dueDates: {}, source: basename(file), skipped: 'stale' };
+  }
+  return { dueDates: dueDatesFromInventory(inv, section), source: basename(file), skipped: null };
 }
 
 function parsePrefValue(raw) {
@@ -203,8 +238,10 @@ export function runCli(argv = process.argv.slice(2)) {
       ? JSON.parse(readFileSync(flags['uid-map'], 'utf8'))
       : {};
     const dryRun = Boolean(flags['dry-run']);
+    const dueInfo = loadInventoryDueDates(flags, ledgerPath, flags.section);
     const result = reconcileFromSchoology(ledger, snapshot, {
       section: flags.section,
+      dueDates: dueInfo.dueDates,
       uidMap,
       importNewColumns: !flags['no-import-columns'],
       preferSchoologyOnConflict: Boolean(flags['prefer-schoology']),
@@ -237,6 +274,7 @@ export function runCli(argv = process.argv.slice(2)) {
       dryRun,
       section: result.report.section,
       counts: result.counts,
+      dueDates: { source: dueInfo.source, skipped: dueInfo.skipped, synced: result.counts.dueDatesSynced },
       concurrentConflictsCount: result.report.concurrentConflicts.length,
       learning: {
         signalsCount: result.learning.signalsCount,
