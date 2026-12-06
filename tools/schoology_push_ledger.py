@@ -19,6 +19,12 @@ DEFAULT_LEDGER_PATH = os.path.join(REPO_ROOT, "roster-local", "gradebook", "ledg
 sys.path.insert(0, SCRIPT_DIR)
 import schoology_sync_lib as lib  # noqa: E402
 import schoology_ops as ops  # noqa: E402
+from schoology_raises_only import (  # noqa: E402
+    is_score_raise,
+    load_section_snapshot as _load_section_snapshot_data,
+    plan_summary,
+    validate_raises_only,
+)
 
 SECTION_TO_COURSE_ID = {
     "C": "8537065947",
@@ -240,6 +246,9 @@ def plan_ledger_push(
             "targetScore": target_score,
             "targetMissing": target_missing,
             "clearMissingFirst": bool(prev_missing) and not target_missing,
+            "prevScore": prev_score,
+            "prevMissing": bool(prev_missing) if prev_missing is not None else prev_missing,
+            "teacherPinned": bool(cell.get("teacherPinned")),
         })
 
     # "No Naked Missing" check: any IXL column receiving Missing (0) actions
@@ -275,12 +284,88 @@ def plan_ledger_push(
     }
 
 
+
+
+def is_score_raise(action: dict) -> bool:
+    """True iff the action raises a grade: not missing, and target > current (or filling a blank/missing)."""
+    if action.get("targetMissing"):
+        return False
+    if action.get("teacherPinned"):
+        return False
+    try:
+        target = float(action.get("targetScore"))
+    except (TypeError, ValueError):
+        return False
+    prev_missing = action.get("prevMissing")
+    prev_score = action.get("prevScore")
+    if prev_missing or prev_score is None:
+        return target > 0
+    try:
+        return target > float(prev_score)
+    except (TypeError, ValueError):
+        return False
+
+
+def validate_raises_only(plan: dict) -> dict:
+    """Fail closed unless the plan is raises-only: no creates, no deletes, no lowers, pinned skipped, every action a raise."""
+    reasons: list[str] = []
+    creates = plan.get("createColumns") or []
+    if creates:
+        reasons.append("creates")
+    deletes = plan.get("deleteColumns") or plan.get("deleteActions") or []
+    if deletes:
+        reasons.append("deletes")
+    blocked = plan.get("blockedLower") or []
+    if blocked:
+        reasons.append("blockedLower")
+    actions = plan.get("cellActions") or []
+    if any(a.get("teacherPinned") for a in actions):
+        reasons.append("pinned_not_skipped")
+    non_raises = [a for a in actions if not is_score_raise(a)]
+    if non_raises:
+        reasons.append("non_raise")
+    return {
+        "ok": not reasons,
+        "reasons": reasons,
+        "createColumns": len(creates),
+        "deleteActions": len(deletes),
+        "blockedLowerCount": len(blocked),
+        "cellActions": len(actions),
+        "raiseActions": len(actions) - len(non_raises),
+        "nonRaiseActions": len(non_raises),
+        "teacherPinnedSkippedCount": len(plan.get("teacherPinnedSkipped") or []),
+    }
+
+
+def load_section_snapshot(path: str, section: str) -> dict:
+    """Load a --snapshot JSON (single section or ALL wrapper) for one section."""
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    return _load_section_snapshot_data(data, section)
+
+
+def plan_summary(plan: dict, validation: Optional[dict] = None) -> dict:
+    out = {
+        "createColumns": len(plan.get("createColumns") or []),
+        "reuseColumns": len(plan.get("reuseColumns") or {}),
+        "cellActions": len(plan.get("cellActions") or []),
+        "skippedCount": plan.get("skippedCount") or 0,
+        "blockedLowerCount": len(plan.get("blockedLower") or []),
+        "teacherOverridesCount": len(plan.get("teacherOverrides") or []),
+        "teacherPinnedSkippedCount": len(plan.get("teacherPinnedSkipped") or []),
+        "missingLinkWarningsCount": len(plan.get("missingLinkWarnings") or []),
+    }
+    if validation is not None:
+        out["raisesOnly"] = validation
+    return out
+
 def apply_ledger_push(cdp, ledger: dict, section: str, *, uid_map: Optional[dict] = None,
-                      force_lower: bool = False, rehydrate: bool = False) -> dict:
+                      force_lower: bool = False, rehydrate: bool = False,
+                      live_snapshot: Optional[dict] = None) -> dict:
     """Execute planned column creations, Missing toggles, and grade writes via Edge CDP."""
     sec = normalize_section(section)
     course_id = SECTION_TO_COURSE_ID[sec]
-    snap = ops.snapshot_gradebook(cdp, course_id)
+    snap = live_snapshot if live_snapshot is not None else ops.snapshot_gradebook(cdp, course_id)
     plan = plan_ledger_push(ledger, sec, live_snapshot=snap, uid_map=uid_map, force_lower=force_lower, rehydrate=rehydrate)
 
     cats = ops.list_categories(cdp, course_id)
@@ -396,6 +481,10 @@ def main(argv=None) -> int:
     p.add_argument("--rehydrate", action="store_true", help="Compare against live snapshot and rehydrate all differing cells.")
     p.add_argument("--force-lower", action="store_true", help="Allow lowering an existing Schoology score.")
     p.add_argument("--discover-dom", action="store_true", help="Read-only DOM selector check on live Edge.")
+    p.add_argument("--from-snapshot", default=None,
+                   help="Load a previously written snapshot JSON for planning (no Edge). ALL or single-section.")
+    p.add_argument("--raises-only", action="store_true",
+                   help="Refuse unless the live (or --from-snapshot) plan is raises-only; apply only those cells.")
     args = p.parse_args(argv)
 
     sections = ["C", "D", "G"] if str(args.section).upper() == "ALL" else [normalize_section(args.section)]
@@ -423,31 +512,81 @@ def main(argv=None) -> int:
     with open(args.ledger, "r", encoding="utf-8") as f:
         ledger = json.load(f)
 
+    from_snap_path = args.from_snapshot
+
+    def _snap_for(sec: str, cdp=None):
+        if from_snap_path:
+            return load_section_snapshot(from_snap_path, sec)
+        if cdp is not None:
+            return ops.snapshot_gradebook(cdp, SECTION_TO_COURSE_ID[sec])
+        return None
+
     if not args.apply:
         summary = {}
+        cdp = None
+        # raises-only dry-run needs a live plan (snapshot file or Edge)
+        if args.raises_only and not from_snap_path:
+            cdp = ops.connect()
+        refused = False
         for sec in sections:
-            plan = plan_ledger_push(ledger, sec, uid_map=uid_map, force_lower=args.force_lower, rehydrate=args.rehydrate)
-            summary[sec] = {
-                "createColumns": len(plan["createColumns"]),
-                "reuseColumns": len(plan["reuseColumns"]),
-                "cellActions": len(plan["cellActions"]),
-                "skippedCount": plan["skippedCount"],
-                "blockedLowerCount": len(plan["blockedLower"]),
-                "teacherOverridesCount": len(plan["teacherOverrides"]),
-                "teacherPinnedSkippedCount": len(plan["teacherPinnedSkipped"]),
-                "missingLinkWarningsCount": len(plan["missingLinkWarnings"]),
-            }
-        print(json.dumps({"mode": "dry-run", "sections": summary}, indent=2))
-        return 0
+            live_snapshot = _snap_for(sec, cdp)
+            plan = plan_ledger_push(
+                ledger, sec, live_snapshot=live_snapshot, uid_map=uid_map,
+                force_lower=False if args.raises_only else args.force_lower,
+                rehydrate=False if args.raises_only else args.rehydrate,
+            )
+            validation = validate_raises_only(plan) if args.raises_only else None
+            if validation and not validation["ok"]:
+                refused = True
+            summary[sec] = plan_summary(plan, validation)
+        mode = "raises-only-dry-run" if args.raises_only else "dry-run"
+        out = {"mode": mode, "sections": summary}
+        if args.raises_only:
+            out["ok"] = not refused
+            if refused:
+                out["error"] = "raises_only_refused"
+        print(json.dumps(out, indent=2))
+        return 0 if not refused else 2
+
+    if args.force_lower and args.raises_only:
+        print(json.dumps({"ok": False, "error": "raises_only_forbids_force_lower"}))
+        return 2
 
     cdp = ops.connect()
     results = {}
+    refused = False
     for sec in sections:
-        results[sec] = apply_ledger_push(cdp, ledger, sec, uid_map=uid_map, force_lower=args.force_lower, rehydrate=args.rehydrate)
+        live_snapshot = _snap_for(sec, cdp)
+        plan = plan_ledger_push(
+            ledger, sec, live_snapshot=live_snapshot, uid_map=uid_map,
+            force_lower=False if args.raises_only else args.force_lower,
+            rehydrate=False if args.raises_only else args.rehydrate,
+        )
+        if args.raises_only:
+            validation = validate_raises_only(plan)
+            if not validation["ok"]:
+                refused = True
+                results[sec] = {"ok": False, "error": "raises_only_refused", "raisesOnly": validation,
+                                "pushed": 0, "created": 0}
+                continue
+        results[sec] = apply_ledger_push(
+            cdp, ledger, sec, uid_map=uid_map,
+            force_lower=False if args.raises_only else args.force_lower,
+            rehydrate=False if args.raises_only else args.rehydrate,
+            live_snapshot=live_snapshot,
+        )
     with open(args.ledger, "w", encoding="utf-8") as f:
         json.dump(ledger, f, indent=2)
-    print(json.dumps({"mode": "apply", "results": results}, indent=2))
-    return 0 if all(r["ok"] for r in results.values()) else 1
+    if args.raises_only:
+        print(json.dumps({"mode": "apply-raises-only", "ok": not refused and all(r.get("ok") for r in results.values()),
+                          "results": {s: {k: v for k, v in r.items() if k != "errors"} | {"errorsCount": len(r.get("errors") or [])}
+                                      for s, r in results.items()}}, indent=2))
+    else:
+        # Keep legacy apply stdout, but Gradebook/live-ops must redact before returning it.
+        print(json.dumps({"mode": "apply", "results": results}, indent=2))
+    if refused:
+        return 2
+    return 0 if all(r.get("ok") for r in results.values()) else 1
 
 
 if __name__ == "__main__":
