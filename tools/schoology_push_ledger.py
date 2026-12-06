@@ -26,6 +26,12 @@ from schoology_raises_only import (  # noqa: E402
     validate_raises_only,
 )
 
+import grading_rules as gr  # noqa: E402
+
+# Exit codes added for the make-up gate (0/1/2 keep their old meaning).
+EXIT_MAKEUP_LINT_BLOCKED = 3
+EXIT_CLASS_BLOCK = 4
+
 SECTION_TO_COURSE_ID = {
     "C": "8537065947",
     "D": "8537065922",
@@ -470,6 +476,58 @@ def apply_ledger_push(cdp, ledger: dict, section: str, *, uid_map: Optional[dict
     return {"ok": not errors, "pushed": pushed, "created": len(created_ids), "errors": errors, "timestamp": now_ny_iso()}
 
 
+def makeup_preflight(sections, *, ledger: dict, snapshot_path: Optional[str] = None,
+                     inventory_path: Optional[str] = None, check_urls: bool = False,
+                     fetch=None, now=None) -> dict:
+    """Run the read-only make-up links lint for `sections`. Never raises.
+
+    Returns {available, ok, counts, byCheck, blockingSections, blockingTitles, error?}.
+    available=False means the lint could not read its inputs (no inventory yet, bad picks file).
+    """
+    import makeup_links_lint as mll
+    try:
+        snap = snapshot_path or mll.latest_file(os.path.join(REPO_ROOT, "roster-local", "gradebook", "snapshot-ALL-*.json"))
+        if snap and not os.path.exists(snap):
+            snap = None  # no snapshot yet: skip the snapshot cross-check (L10/L11-from-snapshot) only
+        rep = mll.run_lint(inventory_path=inventory_path, ledger=ledger, snapshot_path=snap,
+                           sections=tuple(sections), check_urls=check_urls, fetch=fetch, now=now)
+    except Exception as e:  # noqa: BLE001 - any failure to lint is "unavailable", reported, never a crash
+        return {"available": False, "ok": False, "error": "makeup_lint_unavailable",
+                "detail": f"{type(e).__name__}: {e}"[:300]}
+    titles = {}
+    for f in rep["findings"]:
+        if f["severity"] == "HIGH":
+            for sec in sections:
+                if f["section"] in (sec, "ALL"):
+                    titles.setdefault(sec, [])
+                    label = f"{f['check']} {f['title']}"
+                    if label not in titles[sec]:
+                        titles[sec].append(label)
+    return {"available": True, "ok": rep["ok"], "counts": rep["counts"], "byCheck": rep["byCheck"],
+            "blockingSections": [s for s in rep["blockingSections"] if s in sections],
+            "blockingTitles": titles, "capturedAt": rep.get("capturedAt"), "urlsChecked": rep["urlsChecked"]}
+
+
+def apply_gates(sections, *, rules: dict, lint: dict, now_ny, skip_makeup_lint: bool = False,
+                allow_during_class: bool = False) -> dict:
+    """Decide what an --apply may do. Pure (no I/O) so it is unit-tested.
+
+    Returns {refuseAll: error|None, exit: int|None, blocked: {sec: error}}.
+    - rule apply-window: no applies while a C, D or G block is in session (weekly bell table).
+    - make-up lint hard gate (Robert 2026-12-05): any HIGH finding for a section (or for ALL)
+      refuses that section; a lint that cannot run refuses everything (fail closed).
+    """
+    in_class = gr.blocks_now(rules, now_ny)
+    if in_class and not allow_during_class:
+        return {"refuseAll": "class_block_in_progress", "exit": EXIT_CLASS_BLOCK, "blocked": {}, "classBlocks": in_class}
+    if skip_makeup_lint:
+        return {"refuseAll": None, "exit": None, "blocked": {}, "classBlocks": in_class}
+    if not lint.get("available"):
+        return {"refuseAll": "makeup_lint_unavailable", "exit": EXIT_MAKEUP_LINT_BLOCKED, "blocked": {}, "classBlocks": in_class}
+    blocked = {sec: "makeup_lint_blocked" for sec in sections if sec in (lint.get("blockingSections") or [])}
+    return {"refuseAll": None, "exit": EXIT_MAKEUP_LINT_BLOCKED if blocked else None, "blocked": blocked, "classBlocks": in_class}
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Push or rehydrate A2 local ledger to Schoology.")
     p.add_argument("--section", default="C", help="C, D, G, or ALL")
@@ -485,6 +543,16 @@ def main(argv=None) -> int:
                    help="Load a previously written snapshot JSON for planning (no Edge). ALL or single-section.")
     p.add_argument("--raises-only", action="store_true",
                    help="Refuse unless the live (or --from-snapshot) plan is raises-only; apply only those cells.")
+    p.add_argument("--makeup-inventory", default=None,
+                   help="Inventory JSON for the make-up lint (default: latest roster-local/gradebook/lint/inventory-*.json).")
+    p.add_argument("--makeup-lint-no-urls", action="store_true",
+                   help="Skip the IXL URL reachability check (L5) in the --apply preflight (offline only).")
+    p.add_argument("--skip-makeup-lint", action="store_true",
+                   help="OVERRIDE: apply even when the make-up lint fails or cannot run. Only with Robert's "
+                        "explicit OK for this run; the output records makeupLintSkipped=true.")
+    p.add_argument("--allow-during-class", action="store_true",
+                   help="OVERRIDE: apply while a C, D or G block is in session (rule apply-window). "
+                        "Only with Robert's explicit OK.")
     args = p.parse_args(argv)
 
     sections = ["C", "D", "G"] if str(args.section).upper() == "ALL" else [normalize_section(args.section)]
@@ -521,7 +589,12 @@ def main(argv=None) -> int:
             return ops.snapshot_gradebook(cdp, SECTION_TO_COURSE_ID[sec])
         return None
 
+    lint_snapshot = from_snap_path
+
     if not args.apply:
+        # Dry runs always report the make-up lint (no URL checks, never blocks).
+        lint = makeup_preflight(sections, ledger=ledger, snapshot_path=lint_snapshot,
+                                inventory_path=args.makeup_inventory, check_urls=False)
         summary = {}
         cdp = None
         # raises-only dry-run needs a live plan (snapshot file or Edge)
@@ -540,7 +613,7 @@ def main(argv=None) -> int:
                 refused = True
             summary[sec] = plan_summary(plan, validation)
         mode = "raises-only-dry-run" if args.raises_only else "dry-run"
-        out = {"mode": mode, "sections": summary}
+        out = {"mode": mode, "sections": summary, "makeupLint": lint}
         if args.raises_only:
             out["ok"] = not refused
             if refused:
@@ -552,10 +625,25 @@ def main(argv=None) -> int:
         print(json.dumps({"ok": False, "error": "raises_only_forbids_force_lower"}))
         return 2
 
-    cdp = ops.connect()
+    rules = gr.load_rules()
+    lint = makeup_preflight(sections, ledger=ledger, snapshot_path=lint_snapshot,
+                            inventory_path=args.makeup_inventory, check_urls=not args.makeup_lint_no_urls)
+    gates = apply_gates(sections, rules=rules, lint=lint, now_ny=gr.now_new_york(),
+                        skip_makeup_lint=args.skip_makeup_lint, allow_during_class=args.allow_during_class)
+    if gates["refuseAll"]:
+        print(json.dumps({"ok": False, "mode": "apply", "error": gates["refuseAll"],
+                          "classBlocks": gates.get("classBlocks"), "makeupLint": lint}, indent=2))
+        return gates["exit"]
+
+    runnable = [sec for sec in sections if sec not in gates["blocked"]]
+    cdp = ops.connect() if runnable else None
     results = {}
     refused = False
     for sec in sections:
+        if sec in gates["blocked"]:
+            results[sec] = {"ok": False, "error": gates["blocked"][sec], "pushed": 0, "created": 0,
+                            "blockingTitles": lint.get("blockingTitles", {}).get(sec, [])}
+            continue
         live_snapshot = _snap_for(sec, cdp)
         plan = plan_ledger_push(
             ledger, sec, live_snapshot=live_snapshot, uid_map=uid_map,
@@ -575,15 +663,21 @@ def main(argv=None) -> int:
             rehydrate=False if args.raises_only else args.rehydrate,
             live_snapshot=live_snapshot,
         )
-    with open(args.ledger, "w", encoding="utf-8") as f:
-        json.dump(ledger, f, indent=2)
+    if any(sec in results and results[sec].get("error") not in ("makeup_lint_blocked", "raises_only_refused")
+           for sec in runnable):
+        with open(args.ledger, "w", encoding="utf-8") as f:
+            json.dump(ledger, f, indent=2)
+    lint_out = dict(lint, makeupLintSkipped=bool(args.skip_makeup_lint))
     if args.raises_only:
-        print(json.dumps({"mode": "apply-raises-only", "ok": not refused and all(r.get("ok") for r in results.values()),
+        print(json.dumps({"mode": "apply-raises-only", "ok": not refused and not gates["blocked"] and all(r.get("ok") for r in results.values()),
                           "results": {s: {k: v for k, v in r.items() if k != "errors"} | {"errorsCount": len(r.get("errors") or [])}
-                                      for s, r in results.items()}}, indent=2))
+                                      for s, r in results.items()},
+                          "makeupLint": lint_out}, indent=2))
     else:
         # Keep legacy apply stdout, but Gradebook/live-ops must redact before returning it.
-        print(json.dumps({"mode": "apply", "results": results}, indent=2))
+        print(json.dumps({"mode": "apply", "results": results, "makeupLint": lint_out}, indent=2))
+    if gates["blocked"]:
+        return EXIT_MAKEUP_LINT_BLOCKED
     if refused:
         return 2
     return 0 if all(r.get("ok") for r in results.values()) else 1
