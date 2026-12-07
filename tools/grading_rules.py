@@ -65,6 +65,28 @@ def params(doc: dict, rule_id: str) -> dict:
     return rule(doc, rule_id)["params"]
 
 
+def group_jam_makeup_fraction(rules_doc: dict) -> float:
+    """Share of maxPoints for a missed Group Jam later made up at the SmartScore threshold."""
+    makeup = params(rules_doc, "group-jam").get("makeup") or {}
+    if makeup.get("fraction") is not None:
+        return float(makeup["fraction"])
+    if makeup.get("credit") == "full":
+        return 1.0
+    raise RulesError("group-jam makeup needs params.makeup.fraction or credit='full'")
+
+
+def group_jam_makeup_points(rules_doc: dict, max_points: Optional[int] = None) -> int:
+    p = params(rules_doc, "group-jam")
+    mp = int(max_points if max_points is not None else p["maxPoints"])
+    return round(group_jam_makeup_fraction(rules_doc) * mp)
+
+
+def group_jam_makeup_label(rules_doc: dict, max_points: Optional[int] = None) -> str:
+    p = params(rules_doc, "group-jam")
+    mp = int(max_points if max_points is not None else p["maxPoints"])
+    return f"{group_jam_makeup_points(rules_doc, mp)}/{mp}"
+
+
 def load_quiz_makeup(path: Optional[str] = None) -> dict:
     """Return {lesson: pick} from data/a2-lesson-skills.json quizMakeup (no 'about')."""
     with open(path or DEFAULT_LESSON_SKILLS_PATH, "r", encoding="utf-8") as f:

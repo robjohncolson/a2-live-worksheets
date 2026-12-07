@@ -27,7 +27,8 @@ def test_rules_file_schema_and_ids():
             assert r[k], (r["id"], k)
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["decidedOn"])
     assert gr.rule(RULES, "incomplete-is-missing")["decidedOn"] == "2026-12-01"
-    assert all(r["decidedOn"] == "2026-12-05" for r in RULES["rules"] if r["id"] != "incomplete-is-missing")
+    assert gr.rule(RULES, "group-jam")["decidedOn"] == "2026-12-07"
+    assert all(r["decidedOn"] == "2026-12-05" for r in RULES["rules"] if r["id"] not in ("incomplete-is-missing", "group-jam"))
 
 
 def test_validate_rejects_missing_fields():
@@ -43,14 +44,21 @@ def test_group_jam_engagement_100_and_code_constants_agree():
     assert (p["category"], p["maxPoints"]) == ("Engagement", 100)
     assert p["score"] == {"base": 100, "perCorrect": 1}
     assert p["nonStarter"] == {"status": "missing", "score": 0}
-    assert p["makeup"] == {"smartScore": 60, "credit": "full"}
+    assert p["makeup"] == {"smartScore": 60, "credit": "fraction", "fraction": 0.9}
+    assert gr.group_jam_makeup_fraction(RULES) == 0.9
+    assert gr.group_jam_makeup_points(RULES, 100) == 90
+    assert gr.group_jam_makeup_points(RULES, 10) == 9
+    assert gr.group_jam_makeup_label(RULES) == "90/100"
     assert lib.A2_LEDGER_KIND_POINTS[p["kind"]] == p["maxPoints"]
     assert lib.A2_LEDGER_KIND_TO_CATEGORY[p["kind"]] == p["category"]
 
 
-def test_group_jam_description_generator_says_smartscore_60_full_credit():
-    d = lib.assignment_description("ixl_engagement", ixl_codes=["ED9"])
-    assert "SmartScore 60" in d and "Missing (0)" in d and "100/100" in d and "https://www.ixl.com/" in d
+def test_group_jam_description_generator_says_smartscore_60_ninety_percent():
+    d = lib.assignment_description("ixl_engagement", ixl_codes=["ED9"], mode="group-jam")
+    assert "SmartScore 60" in d and "Missing (0)" in d and "90/100" in d and "100/100" not in d
+    assert "https://www.ixl.com/" in d
+    skill = lib.assignment_description("ixl_engagement", ixl_codes=["ED9"])
+    assert "100/100" in skill and "90/100" not in skill
 
 
 # --- try-it
