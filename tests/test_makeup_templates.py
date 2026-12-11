@@ -104,10 +104,10 @@ LIVE_2_2 = (
     '</ul>'
 )
 
-# A standard Group Jam as it reads live (ED9 12/03 C, 12/04 G, 12/07 C): byte for byte.
+# Canonical Group Jam template after the 2026-12-07 90% missed-Jam make-up rule.
 LIVE_JAM_ED9 = (
     '<p><strong>Daily IXL Engagement:</strong> <a href="https://www.ixl.com/math/algebra-2/write-a-quadratic-function-from-three-points" target="_blank" rel="noreferrer noopener">IXL ED9 \u2014 Write a quadratic function from three points</a></p>\n'
-    '<p>Absent or marked <strong>Missing (0)</strong>? Open the link above (or search code ED9 on IXL Algebra 2), reach <strong>SmartScore 60</strong>, and send a screenshot via Schoology message. Once verified on IXL, your Missing (0) becomes <strong>100/100</strong>.</p>'
+    '<p>Absent or marked <strong>Missing (0)</strong>? Open the link above (or search code ED9 on IXL Algebra 2), reach <strong>SmartScore 60</strong>, and send a screenshot via Schoology message. Once verified on IXL, your Missing (0) becomes <strong>90/100</strong>.</p>'
 )
 
 

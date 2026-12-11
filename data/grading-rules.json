@@ -1,14 +1,14 @@
 {
   "about": "Robert's decided grading rules for Algebra 2 (Periods C, D, G), machine-checkable. Code and tests read this file; a decided rule changes only when Robert changes it here (bump version, set decidedOn). AI is only for questions with no rule here. Policy text: .grok/skills/grading-pipeline/SKILL.md.",
-  "version": 1,
-  "updatedOn": "2026-12-05",
+  "version": 2,
+  "updatedOn": "2026-12-07",
   "rules": [
     {
       "id": "group-jam",
       "title": "IXL Group Jam scoring and make-up",
-      "decidedOn": "2026-12-05",
-      "decidedBy": "per Robert via Gradebook",
-      "reason": "Group Jams are engagement: showing up and working earns full credit, and every absence has a self-serve IXL path back.",
+      "decidedOn": "2026-12-07",
+      "decidedBy": "per Robert via School / Gradebook",
+      "reason": "Showing up and working the live Group Jam still earns full credit (100 + 1 per correct). If a student misses it (0, Missing) and later reaches SmartScore 60 or higher on that skill, the Engagement column gets 90% of maxPoints, rounded (90 of 100). Automation never lowers a cell already at or above that value.",
       "params": {
         "kind": "ixl_engagement",
         "titlePrefix": "IXL Group Jam",
@@ -16,7 +16,7 @@
         "maxPoints": 100,
         "score": { "base": 100, "perCorrect": 1 },
         "nonStarter": { "status": "missing", "score": 0 },
-        "makeup": { "smartScore": 60, "credit": "full" }
+        "makeup": { "smartScore": 60, "credit": "fraction", "fraction": 0.9 }
       }
     },
     {

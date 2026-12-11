@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createEmptyLedger, loadLedger } from '../lib/a2-gradebook-store.mjs';
+import { createEmptyLedger, loadLedger, setCellScore } from '../lib/a2-gradebook-store.mjs';
 import {
   buildIxlDigest,
   commitIxlDigestToLedger,
@@ -161,6 +161,68 @@ describe('a2-ixl-digest', () => {
     expect(jordan).toMatchObject({ points: 105, missing: false, gradeAction: 'PASS' });
     expect(taylorC).toMatchObject({ points: 103, missing: false, gradeAction: 'PASS' });
     expect(samira).toMatchObject({ points: 0, missing: true, gradeAction: 'MISSING' });
+  });
+
+  it('awards 90% of maxPoints for a missed Group Jam later at SmartScore 60, and does not lower existing 95 or 100', () => {
+    const roster = parseRosterCsv(SYNTHETIC_CSV);
+    let ledger = createEmptyLedger();
+    const day1 = buildIxlDigest({
+      ingest: parseIxlInput('Student,Score\nJordan Patel,5/6\n', {
+        code: 'L8C', section: 'C', date: '2026-12-02', mode: 'group-jam',
+      }),
+      roster,
+      existingLedger: ledger,
+    });
+    ledger = commitIxlDigestToLedger(ledger, day1).ledger;
+    expect(ledger.cells['C/IXL:2026-12-02:L8C/sbrooks_s4']).toMatchObject({ score: 0, missing: true });
+    expect(ledger.cells['C/IXL:2026-12-02:L8C/jpatel_s1']).toMatchObject({ score: 105, missing: false });
+
+    // Teacher-pinned-looking high scores should not be lowered when a make-up digest runs.
+    ledger = setCellScore(ledger, {
+      section: 'C', columnKey: 'IXL:2026-12-02:L8C', username: 'tchen_s2',
+      score: 95, missing: false, source: 'teacher', forceLower: true,
+    }).ledger;
+    ledger = setCellScore(ledger, {
+      section: 'C', columnKey: 'IXL:2026-12-02:L8C', username: 'tlopez_s3',
+      score: 100, missing: false, source: 'teacher', forceLower: true,
+    }).ledger;
+
+    const day2 = buildIxlDigest({
+      ingest: parseIxlInput(
+        'Student,SmartScore,Questions\nSamira Brooks,64,18\nDevon Morales,55,15\nTaylor Chen,80,20\nTaylor Lopez,90,20\nJordan Patel,40,8\n',
+        { code: 'L8C', section: 'C', date: '2026-12-02', mode: 'group-jam' },
+      ),
+      roster,
+      existingLedger: ledger,
+    });
+    const samira = day2.students.find((s) => s.username === 'sbrooks_s4');
+    const devon = day2.students.find((s) => s.username === 'dmorales_s5');
+    expect(samira).toMatchObject({ points: 90, missing: false, gradeAction: 'MAKEUP_CLEARED' });
+    expect(devon).toMatchObject({ points: 0, missing: true, gradeAction: 'MISSING' });
+
+    const committed = commitIxlDigestToLedger(ledger, day2);
+    expect(committed.ledger.cells['C/IXL:2026-12-02:L8C/sbrooks_s4']).toMatchObject({ score: 90, missing: false });
+    expect(committed.ledger.cells['C/IXL:2026-12-02:L8C/dmorales_s5']).toMatchObject({ score: 0, missing: true });
+    expect(committed.ledger.cells['C/IXL:2026-12-02:L8C/tchen_s2']).toMatchObject({ score: 95, missing: false });
+    expect(committed.ledger.cells['C/IXL:2026-12-02:L8C/tlopez_s3']).toMatchObject({ score: 100, missing: false });
+    expect(committed.ledger.cells['C/IXL:2026-12-02:L8C/jpatel_s1']).toMatchObject({ score: 105, missing: false });
+    expect(committed.counts.blockedLower).toBeGreaterThanOrEqual(2);
+  });
+
+  it('rounds 90% of a non-100 maxPoints Group Jam make-up', () => {
+    const roster = parseRosterCsv(SYNTHETIC_CSV);
+    const ledger = createEmptyLedger();
+    ledger.preferences = { byKind: { ixl_engagement: { maxPoints: 10 } } };
+    const digest = buildIxlDigest({
+      ingest: parseIxlInput('Student,SmartScore,Questions\nSamira Brooks,72,16\n', {
+        code: 'L8C', section: 'C', date: '2026-12-02', mode: 'group-jam',
+      }),
+      roster,
+      existingLedger: ledger,
+    });
+    const samira = digest.students.find((s) => s.username === 'sbrooks_s4');
+    expect(digest.maxPoints).toBe(10);
+    expect(samira).toMatchObject({ points: 9, missing: false });
   });
 
   it('runs scripts/ixl-digest.mjs CLI end-to-end in a temp directory', () => {

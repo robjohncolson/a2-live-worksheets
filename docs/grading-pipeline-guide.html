@@ -275,7 +275,7 @@
         <div class="pill-box">
           <span class="badge b-blue">Engagement · 10% (min 10/qtr)</span>
           <strong>Daily IXL (100 pts)</strong>
-          Due same class day. Live Group Jam = <code>100 + 1/correct</code>. Unsatisfactory or absent &rarr; <strong>Missing immediately (0)</strong>. Homework make-up: <strong>SmartScore &ge; 60 &rarr; 100/100</strong> after IXL verification.
+          Due same class day. Live Group Jam = <code>100 + 1/correct</code>. Unsatisfactory or absent &rarr; <strong>Missing immediately (0)</strong>. Missed Group Jam make-up: <strong>SmartScore &ge; 60 &rarr; 90/100</strong> (90% of maxPoints, rounded) after IXL verification. Skill-practice homework make-up: <strong>SmartScore &ge; 60 &rarr; 100/100</strong>.
         </div>
         <div class="pill-box">
           <span class="badge b-green">Assignments · 40% (min 10/qtr)</span>
@@ -310,7 +310,7 @@
       <h2>1. Daily IXL Engagement &amp; Extensive Digest</h2>
       <p>Paste any IXL table, CSV/TSV export, or analytics JSON into a file (or straight to an agent in chat). The digest engine matches your section roster via <code>names-match.js</code> + <code>roster-local/ixl-aliases.json</code>, never guesses ambiguous names, and outputs:</p>
       <ul>
-        <li><strong>Grading actions:</strong> <code>PASS</code> (100/100 Engagement, or <code>100+correct</code> in <code>group-jam</code>), <code>MAKEUP_CLEARED</code> (Missing &rarr; 100/100), <code>MISSING</code> (0 + Missing flag), and <code>NEAR_CUTOFF</code> (50–59).</li>
+        <li><strong>Grading actions:</strong> <code>PASS</code> (100/100 Engagement, or <code>100+correct</code> in <code>group-jam</code>), <code>MAKEUP_CLEARED</code> (Missing &rarr; 90/100 in <code>group-jam</code>, or 100/100 for skill practice), <code>MISSING</code> (0 + Missing flag), and <code>NEAR_CUTOFF</code> (50–59).</li>
         <li><strong>Promotion Watch:</strong> Flags when class median &lt; 55 or &gt;40% are below 60 (recommends promoting to <code>Assignments</code> at SmartScore 70—never promotes without your explicit say-so).</li>
         <li><strong>Diagnostics &amp; Test Impact:</strong> Score buckets, rollback/quick-quit flags, private small-group pull lists, cross-referenced Savvas Topic Assessment items at risk, and a <strong>zero-name summary snippet</strong> safe for Class Log plans.</li>
       </ul>
@@ -398,7 +398,7 @@ Rules: Transcribe `rawName` verbatim (null + flag "illegible-name" if missing/un
         <strong>First-Time Live Gate (10 seconds):</strong> Before running your very first <code>--apply</code>, have Edge signed into Schoology and run <code>--discover-dom</code> once to confirm live selectors, then always inspect <code>--dry-run</code> first.
       </div>
       <div class="callout safe">
-        <strong>"No Naked Missing" Make-Up Path:</strong> Every IXL column created by the pipeline (and every nudge message) automatically embeds the 3-letter code, skill name, and a direct clickable <code>ixl.com</code> link + SmartScore 60 (<code>100/100</code>) instructions so any student clicking an orange Missing item can jump straight to the exact skill. If a column is missing its link, <code>--dry-run</code> flags it under <code>missingLinkWarningsCount</code>.
+        <strong>"No Naked Missing" Make-Up Path:</strong> Every IXL column created by the pipeline (and every nudge message) automatically embeds the 3-letter code, skill name, and a direct clickable <code>ixl.com</code> link + SmartScore 60 instructions (skill practice <code>100/100</code>; missed Group Jam make-up <code>90/100</code>) so any student clicking an orange Missing item can jump straight to the exact skill. If a column is missing its link, <code>--dry-run</code> flags it under <code>missingLinkWarningsCount</code>.
       </div>
       <div class="cmd-wrap">
         <div class="cmd-head"><span>PowerShell · Audit Quarter Minimums (Assessments 4 / Assignments 10 / Engagement 10)</span><button class="copy-btn" type="button">Copy</button></div>

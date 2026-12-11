@@ -129,6 +129,8 @@ def assignment_description(
     ixl_names=None,
     ixl_urls=None,
     catalog=None,
+    mode: str | None = None,
+    rules_doc=None,
 ) -> str:
     """Build deterministic self-serve make-up instructions (with clickable IXL links) for Schoology."""
     codes = [str(c).strip().upper() for c in (ixl_codes or []) if str(c).strip()]
@@ -137,11 +139,16 @@ def assignment_description(
 
     if kind == 'ixl_engagement':
         skill_label = ixl_html or html.escape(title or 'assigned IXL skill')
+        if mode == 'group-jam':
+            import grading_rules as _gr
+            credit = _gr.group_jam_makeup_label(rules_doc if rules_doc is not None else _gr.load_rules())
+        else:
+            credit = '100/100'
         return (
             f'<p><strong>Daily IXL Engagement:</strong> {skill_label}</p>\n'
             f'<p>Absent or marked <strong>Missing (0)</strong>? Open the link above{code_hint}, '
             'reach <strong>SmartScore 60</strong>, and send a screenshot via Schoology message. '
-            'Once verified on IXL, your Missing (0) becomes <strong>100/100</strong>.</p>'
+            f'Once verified on IXL, your Missing (0) becomes <strong>{credit}</strong>.</p>'
         )
     if kind == 'ixl_assignment':
         skill_label = ixl_html or html.escape(title or 'assigned IXL skill')

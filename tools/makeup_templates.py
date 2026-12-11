@@ -121,9 +121,11 @@ def render_group_jam_title(code: str, catalog: dict, mmdd: str, *, legacy: bool 
     return title
 
 
-def render_group_jam_description(code: str, catalog: dict) -> str:
+def render_group_jam_description(code: str, catalog: dict, rules_doc: Optional[dict] = None) -> str:
     import schoology_sync_lib as lib  # local import keeps this module importable alone
-    return lib.assignment_description("ixl_engagement", ixl_codes=[code.upper()], catalog=catalog)
+    return lib.assignment_description(
+        "ixl_engagement", ixl_codes=[code.upper()], catalog=catalog, mode="group-jam", rules_doc=rules_doc,
+    )
 
 
 # --------------------------------------------------------------------------- canonical compare

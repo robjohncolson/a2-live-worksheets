@@ -18,7 +18,7 @@ Reference specs: `PLAN.md` (schemas & phases — **Phases 0–6 complete**), `do
 
 | Category (Weight / Qtr Min) | Item | Points | Due & Missing Rule | Make-Up / Replacement |
 |---|---|---:|---|---|
-| **Engagement** (10%, min 10) | Daily IXL (`ixl_engagement`: Web/Group Jam or skill) | **100** | Same class day. Missed/unsatisfactory -> **Missing immediately** (0). | Live Group Jam = `100 + 1/correct`. Homework make-up: **SmartScore >= 60 -> 100/100** after verification on IXL; clears Missing. Nudge after **next class meeting**. |
+| **Engagement** (10%, min 10) | Daily IXL (`ixl_engagement`: Web/Group Jam or skill) | **100** | Same class day. Missed/unsatisfactory -> **Missing immediately** (0). | Live Group Jam = `100 + 1/correct`. Missed Group Jam make-up: **SmartScore >= 60 -> 90/100** (90% of maxPoints, rounded) after verification on IXL; clears Missing. Skill-practice homework make-up: **SmartScore >= 60 -> 100/100**. Nudge after **next class meeting**. |
 | **Assignments** (40%, min 10) | Packet **Try-It** (`try_it`: **1 column per Try-It**) | **10** | Section's **quiz date**. Unsubmitted/blank -> **Missing immediately** (0). | Graded on accuracy + depth of work. Always improvable; never lowers grade. Nudge **7 days** after quiz date. |
 | **Assignments** (40%, min 10) | **Promoted IXL** (`ixl_assignment`: **only** on explicit teacher call) | **10** | Section's chosen due date. Missed -> **Missing immediately** (0). | **SmartScore >= 70 -> 10/10**. Never auto-promote from Engagement. |
 | **Assessments** (50%, min 4) | **Lesson Quiz** (`quiz`) / **Unit Assessment** (`topic_assessment`) | **20 / 100** | Quiz / unit test date. | Mapped IXL skill(s) + screenshot -> verified on IXL -> **full replacement** up to 100%. |
@@ -34,6 +34,7 @@ Reference specs: `PLAN.md` (schemas & phases — **Phases 0–6 complete**), `do
    - Save raw input under `roster-local/ixl/<date>-<S>-<CODE>.csv` (or `.json`).
    - Skill practice (SmartScore >= 60 -> 100/100): `node scripts/ixl-digest.mjs --input <file> --code <CODE> --section <C|D|G> --date <YYYY-MM-DD> --commit`
    - Live Group Jam (`100 + 1/correct`, non-starters Missing): `node scripts/ixl-digest.mjs --input <file> --code <CODE> --section <C|D|G> --date <YYYY-MM-DD> --mode group-jam --commit`
+   - Missed Group Jam later at SmartScore >= 60: same `--mode group-jam` command; awards **90/100** (90% of maxPoints, rounded) and never lowers a cell already at or above that.
    - Promoted Assignment IXL (explicit teacher call, SmartScore >= 70 -> 10/10): add `--mode assignment`.
    - Report the zero-name summary, Promotion Watch status (only recommend promotion if median < 55 or >40% below 60), Topic Assessment items at risk, and any unmatched/ambiguous names for `roster-local/ixl-aliases.json` (never guess ties).
 2. **Teacher asks for a Google Photos / Gemini Web App Try-It prompt:**
