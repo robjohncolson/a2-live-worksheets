@@ -18,12 +18,12 @@ it('matches regeneration and safely bootstraps a populated isolated schema twice
     const tables = await pg.query("SELECT tablename FROM pg_tables WHERE schemaname = 'a2' ORDER BY tablename");
     expect(tables.rows.map(row => row.tablename)).toEqual([
       '_bootstrap_migrations', 'a2_lesson_pacing', 'a2_rescore_requests', 'a2_tryit_assignments', 'announcements', 'card_decks',
-      'class_commitments', 'class_plan_heads', 'class_plan_operations', 'class_plan_packages', 'class_plan_scopes', 'class_summaries', 'class_summary_revisions',
+      'class_commitments', 'class_log_claims', 'class_plan_heads', 'class_plan_operations', 'class_plan_packages', 'class_plan_scopes', 'class_summaries', 'class_summary_revisions',
       'deck_results', 'device_health', 'device_health_log', 'flashcard_state', 'item_ledger', 'lesson_unlock', 'node_mastery', 'nudges_log', 'observer_card_outcomes', 'observer_cards', 'quarter_grade_snapshot',
       'remediation_assignment', 'review_marks', 'roster', 'roster_alias', 'schedule_days_off', 'schedule_overrides', 'schoology_assignment',
       'schoology_grade_sync', 'schoology_sync_log', 'student_keys', 'submission_archive', 'trusted_issuers',
     ]);
-    expect((await pg.query('SELECT count(*)::int AS n FROM a2._bootstrap_migrations')).rows[0].n).toBe(33);
+    expect((await pg.query('SELECT count(*)::int AS n FROM a2._bootstrap_migrations')).rows[0].n).toBe(34);
     expect((await pg.query('SELECT score FROM a2.item_ledger')).rows[0].score).toBe('1');
     // A REST-like caller search path must not change RPC table resolution.
     await pg.exec('SET search_path TO pg_catalog');

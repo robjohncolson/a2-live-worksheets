@@ -112,6 +112,17 @@ describe('class-log-health: text', () => {
   });
 });
 
+describe('class-log-health: device preference', () => {
+  it('prefers a fresh jetson row and falls back to s24', () => {
+    const phone = device();
+    const jetson = device({ device: 'jetson', ageMinutes: 4 });
+    expect(H.pickDevice([phone, jetson]).device).toBe('jetson');
+    expect(H.pickDevice([phone, device({ device: 'jetson', ageMinutes: 91 })]).device).toBe('s24');
+    expect(H.pickDevice([phone]).device).toBe('s24');
+    expect(H.pickDevice([])).toBe(null);
+  });
+});
+
 describe('class-log-health: Desk wiring', () => {
   it('desk.html has the hidden strip div, its styles and the script; sw.js caches it', () => {
     expect(DESK).toMatch(/<div id="class-log-health" role="status" aria-live="polite" hidden><\/div>/);

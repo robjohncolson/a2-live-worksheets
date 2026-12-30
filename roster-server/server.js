@@ -25,6 +25,7 @@ import { mountDeviceHealth, mountTeacherHealth } from './device-health.js';
 import { mountCardDecks, mountTeacherDecks } from './card-decks.js';
 import { mountClassLogMastery, mountTeacherMastery } from './node-mastery.js';
 import { mountClassPlans, mountTeacherPlans } from './class-plans.js';
+import { mountClassLogClaims } from './class-log-claims.js';
 import { createA2Store } from './a2-lessons.js';
 import { mountLedgerImport } from './ledger-import.js';
 import { mountAdminSnapshot } from './admin-snapshot.js';
@@ -191,6 +192,7 @@ export function createApp(db, ledgerDb, loadManifest, loadAnswerKey, loadSkillMa
   mountCardDecks(app, {}); // GET /class-log/decks, POST /class-log/deck-results (migration 0046), same bearer and order
   mountClassLogMastery(app, {}); // PUT /class-log/mastery (migration 0047), same bearer and order, 64 KB route parser
   mountClassPlans(app, {}); // Atomic card/deck revisions and commitment actions (migration 0048).
+  mountClassLogClaims(app, {}); // POST/GET /class-log/claims (migration 0050), same bearer and order
   app.use(express.json({ limit: '8mb' }));
   // The app-wide parser runs before any auth (the password gate reads req.body.token),
   // so a malformed or oversize body on any later route, teacher routes included,
